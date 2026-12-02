@@ -266,6 +266,16 @@
         </svg>
         <span id="analyzeBtnText">フェーズ1：出走表・馬体重・過去走を分析</span>
       </button>
+
+      <!-- エラー詳細（消えない表示） -->
+      <div id="errorBox" class="hidden rounded-xl bg-rose-950/80 border border-rose-500/60 p-3 text-xs text-rose-100 space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="font-extrabold text-rose-300">⚠️ エラー内容</span>
+          <button type="button" onclick="document.getElementById('errorBox').classList.add('hidden')" class="text-rose-300 px-1">✕</button>
+        </div>
+        <p id="errorBoxText" class="break-all leading-relaxed"></p>
+        <p class="text-[10px] text-rose-300/80">この画面をスクショして送ってもらえれば原因を調べられます。</p>
+      </div>
     </section>
 
     <!-- ローディング表示 -->
@@ -277,6 +287,7 @@
       <div class="space-y-1">
         <p id="loadingTitle" class="text-sm font-extrabold text-emerald-300">出走表・過去5走・展開シミュレーション解析中...</p>
         <p class="text-xs text-slate-400">提供された実データのみに基づき、期待値と最適配分を計算しています</p>
+        <p class="text-[11px] text-amber-300">1〜2分かかることがあります。画面を閉じたり別のアプリに切り替えたりしないでください</p>
       </div>
     </div>
 
@@ -405,6 +416,12 @@
             <option value="gemini-2.5-flash">gemini-2.5-flash（旧モデル）</option>
           </select>
         </div>
+        <div>
+          <button type="button" onclick="testConnection()" id="testConnBtn" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-[0.99] text-white text-xs font-extrabold transition">
+            🔌 接続テスト（このキーで使えるモデルを調べる）
+          </button>
+          <div id="testConnResult" class="hidden mt-2 rounded-xl border p-2.5 text-[11px] leading-relaxed break-all"></div>
+        </div>
       </div>
       <div class="flex justify-end gap-2 pt-2">
         <button onclick="closeModal('settingsModal')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">キャンセル</button>
@@ -436,7 +453,8 @@
     // =========================================================================
     const savedModel = localStorage.getItem('keiba_gemini_model');
     const MODEL_OPTIONS = ['gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.1-pro-preview', 'gemini-2.5-flash'];
-    const defaultModel = MODEL_OPTIONS.includes(savedModel) ? savedModel : 'gemini-3.7-flash';
+    const defaultModel = (savedModel && savedModel.startsWith('gemini-') && !savedModel.includes('3.8'))
+      ? savedModel : 'gemini-3.7-flash';
 
     const appState = {
       currentPhase: 1,
@@ -475,6 +493,7 @@
     };
 
     document.addEventListener('DOMContentLoaded', () => {
+      ensureModelOption(appState.model);
       updateSettingsUI();
       setupDragAndDrop();
       switchPhase(1);
@@ -504,9 +523,70 @@
     function openModal(id) {
       if (id === 'settingsModal') {
         document.getElementById('apiKeyInput').value = appState.apiKey;
+        ensureModelOption(appState.model);
         document.getElementById('modelSelect').value = appState.model;
+        document.getElementById('testConnResult').classList.add('hidden');
       }
       document.getElementById(id).classList.remove('hidden');
+    }
+
+    function ensureModelOption(model) {
+      const sel = document.getElementById('modelSelect');
+      if (model && ![...sel.options].some(o => o.value === model)) {
+        const opt = document.createElement('option');
+        opt.value = model;
+        opt.textContent = model;
+        sel.appendChild(opt);
+      }
+    }
+
+    async function testConnection() {
+      const key = document.getElementById('apiKeyInput').value.trim();
+      const box = document.getElementById('testConnResult');
+      const btn = document.getElementById('testConnBtn');
+      const show = (html, ok) => {
+        box.className = `mt-2 rounded-xl border p-2.5 text-[11px] leading-relaxed break-all ${ok ? 'bg-emerald-950/70 border-emerald-500/50 text-emerald-100' : 'bg-rose-950/70 border-rose-500/50 text-rose-100'}`;
+        box.innerHTML = html;
+      };
+      if (!key) { show('APIキーを入力してください。', false); return; }
+
+      btn.disabled = true;
+      btn.textContent = '🔌 テスト中...';
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${encodeURIComponent(key)}`);
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const m = body?.error?.message || `HTTP ${res.status}`;
+          let hint = '';
+          if (res.status === 400 || /API key not valid|invalid/i.test(m)) hint = 'キーが正しくありません。コピーし直して貼り付けてください（前後の空白に注意）。';
+          else if (res.status === 403) hint = 'このキーではGemini APIが使えない設定です。Google AI Studioで新しくキーを作り直してください。';
+          else if (res.status === 429) hint = '回数上限に達しています。時間をおいて試してください。';
+          show(`❌ 接続できませんでした【${res.status}】<br>${escapeHtml(m)}${hint ? '<br><b>→ ' + escapeHtml(hint) + '</b>' : ''}`, false);
+          return;
+        }
+        const models = (body.models || [])
+          .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+          .map(m => (m.name || '').replace(/^models\//, ''))
+          .filter(n => /^gemini-/.test(n) && !/(tts|image|live|audio|embedding|transcribe|translate|omni|robotics|computer)/i.test(n));
+        if (!models.length) {
+          show('⚠️ キーは有効ですが、文章生成に使えるGeminiモデルが見つかりませんでした。', false);
+          return;
+        }
+        const sel = document.getElementById('modelSelect');
+        const current = sel.value;
+        sel.innerHTML = models.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+        const prefer = models.find(n => n === current)
+          || ['gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'].find(n => models.includes(n))
+          || models.find(n => /flash/.test(n) && !/lite/.test(n))
+          || models[0];
+        sel.value = prefer;
+        show(`✅ キーは有効です。使えるモデル ${models.length}件をリストに入れました。<br>「<b>${escapeHtml(prefer)}</b>」を選んだので、「保存する」を押してください。`, true);
+      } catch (e) {
+        show(`❌ 通信エラー：${escapeHtml(e.message)}<br>電波状況を確認してください。`, false);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔌 接続テスト（このキーで使えるモデルを調べる）';
+      }
     }
 
     function closeModal(id) {
@@ -629,7 +709,7 @@
       const targets = files.slice(0, remaining);
       for (const file of targets) {
         try {
-          const compressed = await compressImageFile(file, 1400, 0.82);
+          const compressed = await compressImageFile(file, 1280, 0.72);
           currentList.push({
             id: Date.now() + Math.random(),
             base64: compressed.base64,
@@ -953,6 +1033,7 @@ ${prevConclusion}
       const loadingCard = document.getElementById('loadingCard');
       const resultSection = document.getElementById('resultSection');
 
+      document.getElementById('errorBox').classList.add('hidden');
       btn.disabled = true;
       btn.classList.add('opacity-50', 'cursor-not-allowed');
       loadingCard.classList.remove('hidden');
@@ -991,7 +1072,13 @@ ${prevConclusion}
         showToast(`フェーズ${phase}の分析が完了しました`, 'success');
       } catch (err) {
         console.error(err);
-        showToast(`エラー: ${err.message}`, 'error');
+        let msg = err.message || String(err);
+        if (/Load failed|Failed to fetch|NetworkError/i.test(msg)) {
+          msg = '通信できませんでした（' + msg + '）。電波状況を確認するか、画像の枚数を減らして再実行してください。';
+        }
+        document.getElementById('errorBoxText').textContent = `[モデル: ${appState.model}] ${msg}`;
+        document.getElementById('errorBox').classList.remove('hidden');
+        showToast('エラーが発生しました（下に詳細を表示）', 'error');
       } finally {
         btn.disabled = false;
         btn.classList.remove('opacity-50', 'cursor-not-allowed');
@@ -1004,7 +1091,18 @@ ${prevConclusion}
       let lastStatus = 0;
       let lastMsg = '';
       for (let i = 0; i < maxRetries; i++) {
-        const res = await fetch(url, options);
+        let res;
+        try {
+          res = await fetch(url, options);
+        } catch (netErr) {
+          // Safariの「Load failed」など通信自体の失敗は1回だけ再試行
+          if (i === 0) {
+            showToast('通信が切れたため再試行しています', 'info');
+            await new Promise(r => setTimeout(r, 2000));
+            continue;
+          }
+          throw netErr;
+        }
         if (res.ok) return await res.json();
         if (res.status === 429 || res.status >= 500) {
           lastStatus = res.status;
@@ -1018,7 +1116,7 @@ ${prevConclusion}
           continue;
         }
         const errBody = await res.json().catch(() => ({}));
-        const errMsg = errBody?.error?.message || `HTTP ${res.status}`;
+        const errMsg = `【${res.status}】` + (errBody?.error?.message || 'HTTPエラー');
         if ((errMsg.includes('no longer available') || errMsg.includes('not found') || res.status === 404) && !url.includes('gemini-3.7-flash')) {
           appState.model = 'gemini-3.7-flash';
           localStorage.setItem('keiba_gemini_model', 'gemini-3.7-flash');
@@ -1031,11 +1129,12 @@ ${prevConclusion}
       }
       if (lastStatus === 429) {
         const daily = /per day|daily|PerDay/i.test(lastMsg);
-        throw new Error(daily
+        throw new Error((daily
           ? '【429】今日の無料枠の上限に達しました。明日まで待つか、API設定で別のモデル（gemini-3.5-flash など）に変えてください。'
-          : '【429】短時間に使いすぎです。1〜2分待ってから再実行するか、API設定で別のモデルに変えてください。');
+          : '【429】短時間に使いすぎです。1〜2分待ってから再実行するか、API設定で別のモデルに変えてください。'
+          ) + (lastMsg ? `\n詳細: ${lastMsg}` : ''));
       }
-      throw new Error(`【${lastStatus}】Googleのサーバーが混雑しています。少し待って再実行するか、API設定で別のモデルに変えてください。`);
+      throw new Error(`【${lastStatus}】Googleのサーバーが混雑しています。少し待って再実行するか、API設定で別のモデルに変えてください。` + (lastMsg ? `\n詳細: ${lastMsg}` : ''));
     }
 
     // =========================================================================
