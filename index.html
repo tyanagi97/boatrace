@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>BOATRACE PRO ANALYST | 6点凝縮・三連単AIアナリスト</title>
+  <title>BOATRACE PRO ANALYST | 三連単AIアナリスト</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -91,7 +91,7 @@
           <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white flex items-center gap-1.5">
             BOATRACE <span class="text-sky-400">PRO AI</span>
           </h1>
-          <p class="text-[10px] text-slate-400 truncate">6点凝縮・物理展開＆期待値アナリスト</p>
+          <p class="text-[10px] text-slate-400 truncate">点数凝縮・物理展開＆期待値アナリスト</p>
         </div>
       </div>
 
@@ -100,6 +100,9 @@
         <button onclick="openModal('refModal')" title="調査データリファレンス" class="p-2 rounded-xl bg-navy-800 hover:bg-navy-700 active:scale-95 text-sky-300 border border-sky-500/25 transition flex items-center gap-1 text-xs font-bold">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
           <span class="hidden sm:inline">調査DB</span>
+        </button>
+        <button onclick="openModal('promptModal')" title="予想プロンプト編集" class="p-2 rounded-xl bg-navy-800 hover:bg-navy-700 active:scale-95 text-amber-300 border border-amber-500/25 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
         </button>
         <button onclick="openModal('settingsModal')" id="headerSettingsBtn" title="APIキー・モデル設定" class="p-2 rounded-xl bg-navy-800 hover:bg-navy-700 active:scale-95 text-slate-200 border border-slate-700 transition flex items-center gap-1 text-xs font-bold relative">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
@@ -301,7 +304,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-3">
           <div>
             <h3 class="text-sm sm:text-base font-extrabold text-emerald-400 flex items-center gap-1.5">
-              <span>💰 資金配分シミュレーター（最大6点）</span>
+              <span>💰 資金配分シミュレーター（最大<span class="maxPtsLabel">10</span>点）</span>
             </h3>
             <p class="text-[11px] text-slate-400">AI抽出買い目の確率・オッズから最適配分とトリガミを自動計算</p>
           </div>
@@ -440,6 +443,61 @@
     </div>
   </div>
 
+  <!-- 5. 予想プロンプト編集モーダル -->
+  <div id="promptModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-card w-full max-w-2xl max-h-[90vh] rounded-2xl flex flex-col border border-amber-500/30 shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-700 shrink-0">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-amber-300">✏️ 予想プロンプト編集</h3>
+          <p class="text-[10px] text-slate-400">この端末に保存されます。<code class="text-slate-200">{点数}</code> は最大点数に置き換わります</p>
+        </div>
+        <button onclick="closeModal('promptModal')" class="text-slate-400 hover:text-white p-1.5 text-lg">✕</button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-3 text-xs">
+        <div class="flex items-center gap-2">
+          <label class="font-bold text-slate-300 shrink-0">最大点数</label>
+          <input type="number" id="maxPointsInput" min="1" max="20" step="1"
+            class="w-20 rounded-xl bg-navy-950 border border-slate-700 text-white font-mono text-base px-3 py-2 focus:outline-none focus:border-amber-400">
+          <span class="text-slate-400">点（1〜20）</span>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">共通ルール（全フェーズ）</label>
+          <textarea id="prompt_common" rows="6" class="w-full rounded-xl bg-navy-950 border border-slate-700 text-slate-100 text-base sm:text-xs p-2.5 leading-relaxed focus:outline-none focus:border-amber-400"></textarea>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">フェーズ1：展示前予想</label>
+          <textarea id="prompt_p1" rows="7" class="w-full rounded-xl bg-navy-950 border border-slate-700 text-slate-100 text-base sm:text-xs p-2.5 leading-relaxed focus:outline-none focus:border-amber-400"></textarea>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">フェーズ2：展示後・最終結論</label>
+          <textarea id="prompt_p2" rows="8" class="w-full rounded-xl bg-navy-950 border border-slate-700 text-slate-100 text-base sm:text-xs p-2.5 leading-relaxed focus:outline-none focus:border-amber-400"></textarea>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">フェーズ3：結果検証</label>
+          <textarea id="prompt_p3" rows="6" class="w-full rounded-xl bg-navy-950 border border-slate-700 text-slate-100 text-base sm:text-xs p-2.5 leading-relaxed focus:outline-none focus:border-amber-400"></textarea>
+        </div>
+        <div class="rounded-xl bg-navy-950/90 border border-slate-800 p-2.5 text-[11px] text-slate-400 leading-relaxed">
+          ⚠️ 「provisionalSummary」「bets」「S/A/B/C」など英語の項目名や記号は、画面表示に使っています。消さずに残してください。方針や考え方の文章は自由に変えてOKです。
+        </div>
+        <details class="rounded-xl bg-navy-950/90 border border-slate-800 p-2.5">
+          <summary class="font-bold text-slate-300 cursor-pointer">バックアップ・別端末へ移す</summary>
+          <div class="mt-2 space-y-2">
+            <button onclick="copyPromptBackup()" class="w-full py-2 rounded-xl bg-navy-800 text-sky-300 font-bold border border-sky-500/30">設定をコピー</button>
+            <textarea id="promptImportInput" rows="3" placeholder="コピーした設定をここに貼り付け" class="w-full rounded-xl bg-navy-900 border border-slate-700 text-slate-100 text-base sm:text-xs p-2.5"></textarea>
+            <button onclick="importPromptBackup()" class="w-full py-2 rounded-xl bg-navy-800 text-slate-200 font-bold border border-slate-600">貼り付けた設定を読み込む</button>
+          </div>
+        </details>
+      </div>
+      <div class="flex items-center justify-between gap-2 px-4 py-3 border-t border-slate-700 shrink-0">
+        <button onclick="resetPromptForm()" class="px-3 py-2 rounded-xl bg-slate-800 text-rose-300 text-xs font-bold">初期値に戻す</button>
+        <div class="flex gap-2">
+          <button onclick="closeModal('promptModal')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">キャンセル</button>
+          <button onclick="savePromptSettings()" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-navy-950 text-xs font-extrabold shadow-lg">保存する</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 4. 画像拡大プレビューモーダル -->
   <div id="imagePreviewModal" onclick="closeModal('imagePreviewModal')" class="fixed inset-0 z-50 hidden bg-black/90 flex items-center justify-center p-3">
     <img id="previewModalImg" src="" alt="拡大プレビュー" class="max-w-full max-h-[90vh] rounded-xl shadow-2xl object-contain">
@@ -561,6 +619,120 @@
     // =========================================================================
     // 2. アプリケーション状態管理
     // =========================================================================
+    // =========================================================================
+    // 2-2. 予想プロンプト（アプリ内で編集可能・この端末に保存）
+    //   {点数} と書いた所は「最大点数」の設定値に置き換わります
+    // =========================================================================
+    const DEFAULT_PROMPTS = {
+      common: `・画像やメモから読み取れない数値は推測で埋めず、「情報なし」と書く。
+・内蔵DBに載っている選手は必ず照合し、新級別のギャップ・賞金ランク（勝負駆け）・F休み/F持ちを評価に反映する。DBに載っていない選手は「DB該当なし」とする。
+・買い目は三連単のみ。表記は「1-2-3」のように1点ずつ半角ハイフンで書く（フォーメーション表記は使わない）。
+・確率（%）は控えめで現実的な値にする。全国の1号艇1着率は約55%が目安。`,
+      p1: `出走表・成績画像から全6艇を評価し、展示前の基準シナリオを作ってください。
+・scenarios：本線／対抗／穴など3〜4本。probの合計はおよそ100。combosはそのシナリオで想定する三連単を1〜3点。
+・boats：1〜6号艇すべて。overallGrade・winGrade・placeGradeはS/A/B/Cのいずれか1文字。commentに実績・ST・モーター・DB照合結果を簡潔に。
+・provisionalSummary：暫定買い目を最大{点数}点、「1-2-3, 1-3-2」のように列挙。
+・expectedEntry：想定進入（例「123/456」）。
+・raceHeaderは「場名 レース番号 レース名」の形。`,
+      p2: `・フェーズ1を基準とし、変更してよいのは次の4大トリガーがあった場合のみ：
+ ①進入隊形の変化 ②展示タイム・周回・まわり足の明確な差 ③部品交換・チルト変更 ④風・波の急変
+ それ以外の小さな差は「ignoredNoise」に書いて無視する。
+・bets：最大{点数}点。probは推定的中率(%)、breakEvenOddsは100÷prob。画像やメモにオッズがあればactualOddsに入れ、無ければnull。
+・totalPointsはbetsの点数、syntheticProbはbetsのprob合計。syntheticOddsは実オッズがあれば合成オッズ（例「4.2倍」）、無ければ「オッズ未入力」。
+・finalVerdictは「S（勝負）」「A（推奨）」「B（少額）」「C（見送り）」のいずれか。期待値が見込めない、またはトリガミになりやすい場合はCにする。
+・changeFromPreは「維持」「一部変更」「大幅変更」のいずれか。`,
+      p3: `・画像やメモから確定着順・決まり手・払戻を読み取る。resultComboは「1-2-3」形式。
+・postHitStatus／preHitStatusは「的中」「不的中」「見送り」のいずれか。
+・skipValidityは見送り判断が妥当だったかを一言で。
+・tagsは「#イン逃げ」「#展示ノイズ」など振り返り用の短いタグを3〜5個。
+・nextActionChecklistは、レース前の時点で確認できたことだけを3〜5項目（結果を知った後の後知恵は書かない）。`
+    };
+
+    function loadMaxPoints() {
+      try {
+        const n = parseInt(localStorage.getItem('br_max_points'), 10);
+        if (n >= 1 && n <= 20) return n;
+      } catch (e) {}
+      return 10;
+    }
+
+    function loadPrompts() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('br_prompts') || 'null');
+        if (saved && typeof saved === 'object') return { ...DEFAULT_PROMPTS, ...saved };
+      } catch (e) {}
+      return { ...DEFAULT_PROMPTS };
+    }
+
+    function updateMaxPointsLabels() {
+      document.querySelectorAll('.maxPtsLabel').forEach(el => { el.textContent = appState.maxPoints; });
+    }
+
+    function fillPromptForm(src) {
+      document.getElementById('maxPointsInput').value = src.maxPoints;
+      ['common', 'p1', 'p2', 'p3'].forEach(k => {
+        document.getElementById(`prompt_${k}`).value = src.prompts[k];
+      });
+    }
+
+    function savePromptSettings() {
+      const n = parseInt(document.getElementById('maxPointsInput').value, 10);
+      if (!(n >= 1 && n <= 20)) {
+        showToast('最大点数は1〜20の数字で入れてください', 'warn');
+        return;
+      }
+      appState.maxPoints = n;
+      ['common', 'p1', 'p2', 'p3'].forEach(k => {
+        appState.prompts[k] = document.getElementById(`prompt_${k}`).value;
+      });
+      try {
+        localStorage.setItem('br_max_points', String(n));
+        localStorage.setItem('br_prompts', JSON.stringify(appState.prompts));
+      } catch (e) {
+        showToast('この端末に保存できませんでした（今回の起動中だけ有効）', 'warn');
+      }
+      updateMaxPointsLabels();
+      switchPhase(appState.currentPhase);
+      closeModal('promptModal');
+      showToast(`プロンプトを保存しました（最大${n}点）`, 'success');
+    }
+
+    function resetPromptForm() {
+      fillPromptForm({ maxPoints: 10, prompts: DEFAULT_PROMPTS });
+      showToast('初期値を入れました。「保存する」で確定します', 'info');
+    }
+
+    function copyPromptBackup() {
+      const data = JSON.stringify({
+        maxPoints: parseInt(document.getElementById('maxPointsInput').value, 10) || 10,
+        prompts: {
+          common: document.getElementById('prompt_common').value,
+          p1: document.getElementById('prompt_p1').value,
+          p2: document.getElementById('prompt_p2').value,
+          p3: document.getElementById('prompt_p3').value
+        }
+      });
+      const ta = document.createElement('textarea');
+      ta.value = data; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast('プロンプト設定をコピーしました（メモ帳などに保存できます）', 'success'); }
+      catch (e) { showToast('コピーに失敗しました', 'error'); }
+      document.body.removeChild(ta);
+    }
+
+    function importPromptBackup() {
+      const txt = document.getElementById('promptImportInput').value.trim();
+      if (!txt) { showToast('貼り付け欄が空です', 'warn'); return; }
+      try {
+        const d = JSON.parse(txt);
+        fillPromptForm({ maxPoints: d.maxPoints || 10, prompts: { ...DEFAULT_PROMPTS, ...(d.prompts || {}) } });
+        document.getElementById('promptImportInput').value = '';
+        showToast('読み込みました。「保存する」で確定します', 'info');
+      } catch (e) {
+        showToast('形式が違います。「設定をコピー」でコピーした文字をそのまま貼ってください', 'error');
+      }
+    }
+
     const savedModel = localStorage.getItem('br_gemini_model');
     const defaultModel = (!savedModel || savedModel === 'gemini-2.5-flash' || savedModel === 'gemini-2.5-pro')
       ? 'gemini-3.8-flash'
@@ -575,7 +747,9 @@
       reports: { 1: null, 2: null, 3: null },
       lockedPhase1Summary: null,
       simBets: [],
-      allocMode: 'equal'
+      allocMode: 'equal',
+      maxPoints: loadMaxPoints(),
+      prompts: loadPrompts()
     };
 
     const MAX_IMAGES = 6;
@@ -590,12 +764,12 @@
         loadingTitle: '全6艇データ照合＆1マーク展開シミュレーション中...'
       },
       2: {
-        banner: '<strong>【フェーズ2：展示後・最終結論】</strong>展示タイム・周回/まわり足・スタート展示・進入・直前オッズのスクショをアップしてください。フェーズ1のロック内容を基準に、4大トリガー（進入変化／展示の大きな差／部品交換・チルト変更／風・波の急変）だけを反映して最大6点に絞ります。',
+        banner: '<strong>【フェーズ2：展示後・最終結論】</strong>展示タイム・周回/まわり足・スタート展示・進入・直前オッズのスクショをアップしてください。フェーズ1のロック内容を基準に、4大トリガー（進入変化／展示の大きな差／部品交換・チルト変更／風・波の急変）だけを反映して最大{点数}点に絞ります。',
         btnText: 'フェーズ2：展示後の最終結論を出す',
         memoLabel: '📝 展示メモ・オッズ貼り付け（任意）',
         memoPlaceholder: '例：3号艇ペラ交換、2コース進入で4カド、展示タイム1位は5号艇、1-2-3 12.5倍 など',
         hint: '直前情報・展示タイム・スタート展示・オッズ画面など',
-        loadingTitle: '展示情報の検証＆6点凝縮の計算中...'
+        loadingTitle: '展示情報の検証＆買い目の絞り込み中...'
       },
       3: {
         banner: '<strong>【フェーズ3：結果検証】</strong>確定したレース結果（着順・決まり手・払戻）のスクショかテキストを入れてください。展示前・展示後の予想と答え合わせをして、次回の改善点を出します。',
@@ -630,6 +804,7 @@
       const el = document.getElementById(id);
       if (!el) return;
       if (id === 'settingsModal') updateSettingsUI();
+      if (id === 'promptModal') fillPromptForm({ maxPoints: appState.maxPoints, prompts: appState.prompts });
       if (id === 'refModal') renderRefModalContent(document.getElementById('refSearchInput').value || '');
       el.classList.remove('hidden');
     }
@@ -691,7 +866,7 @@
       });
 
       const cfg = PHASE_CONFIG[phase];
-      document.getElementById('phaseBannerText').innerHTML = cfg.banner;
+      document.getElementById('phaseBannerText').innerHTML = cfg.banner.replace(/\{点数\}/g, appState.maxPoints);
       document.getElementById('analyzeBtnText').textContent = cfg.btnText;
       document.getElementById('memoLabel').textContent = cfg.memoLabel;
       memoEl.placeholder = cfg.memoPlaceholder;
@@ -914,8 +1089,11 @@
       const budget = document.getElementById('budgetInput').value || '6000';
       const memo = (appState.memos[phase] || '').trim() || '（なし）';
       const imgCount = appState.images[phase].length;
+      const pr = appState.prompts;
+      const fill = (txt) => String(txt || '').replace(/\{点数\}/g, appState.maxPoints);
 
-      const common = `あなたはボートレース（競艇）の三連単予想を専門とするアナリストです。
+      // ここは固定（アプリの動作に必要な部分）
+      const head = `あなたはボートレース（競艇）の三連単予想を専門とするアナリストです。
 出力はすべて日本語、指定したJSON形式のみで返してください。
 
 【入力情報】
@@ -929,49 +1107,30 @@
 ${JSON.stringify(REFERENCE_DATA)}
 
 【共通ルール】
-・画像やメモから読み取れない数値は推測で埋めず、「情報なし」と書く。
-・内蔵DBに載っている選手は必ず照合し、新級別のギャップ・賞金ランク（勝負駆け）・F休み/F持ちを評価に反映する。DBに載っていない選手は「DB該当なし」とする。
-・買い目は三連単のみ。表記は「1-2-3」のように1点ずつ半角ハイフンで書く（フォーメーション表記は使わない）。
-・確率（%）は控えめで現実的な値にする。全国の1号艇1着率は約55%が目安。`;
+${fill(pr.common)}
+・買い目の点数は最大${appState.maxPoints}点まで（これを超えない）。`;
 
       if (phase === 1) {
-        return `${common}
+        return `${head}
 
 【フェーズ1：展示前予想】
-出走表・成績画像から全6艇を評価し、展示前の基準シナリオを作ってください。
-・scenarios：本線／対抗／穴など3〜4本。probの合計はおよそ100。combosはそのシナリオで想定する三連単を1〜3点。
-・boats：1〜6号艇すべて。overallGrade・winGrade・placeGradeはS/A/B/Cのいずれか1文字。commentに実績・ST・モーター・DB照合結果を簡潔に。
-・provisionalSummary：暫定買い目を最大6点、「1-2-3, 1-3-2」のように列挙。
-・expectedEntry：想定進入（例「123/456」）。
-・raceHeaderは「場名 レース番号 レース名」の形。`;
+${fill(pr.p1)}`;
       }
-
       if (phase === 2) {
-        return `${common}
+        return `${head}
 
 【フェーズ2：展示後・最終結論】
 フェーズ1のロック内容：${appState.lockedPhase1Summary || '（未実施。今回の画像のみで判断）'}
 
-・フェーズ1を基準とし、変更してよいのは次の4大トリガーがあった場合のみ：
- ①進入隊形の変化 ②展示タイム・周回・まわり足の明確な差 ③部品交換・チルト変更 ④風・波の急変
- それ以外の小さな差は「ignoredNoise」に書いて無視する。
-・bets：最大6点。probは推定的中率(%)、breakEvenOddsは100÷prob。画像やメモにオッズがあればactualOddsに入れ、無ければnull。
-・totalPointsはbetsの点数、syntheticProbはbetsのprob合計。syntheticOddsは実オッズがあれば合成オッズ（例「4.2倍」）、無ければ「オッズ未入力」。
-・finalVerdictは「S（勝負）」「A（推奨）」「B（少額）」「C（見送り）」のいずれか。期待値が見込めない、またはトリガミになりやすい場合はCにする。
-・changeFromPreは「維持」「一部変更」「大幅変更」のいずれか。`;
+${fill(pr.p2)}`;
       }
-
-      return `${common}
+      return `${head}
 
 【フェーズ3：結果検証】
 フェーズ1のロック内容：${appState.lockedPhase1Summary || '（記録なし）'}
 フェーズ2の最終買い目：${appState.reports[2] ? (appState.reports[2].bets || []).map(b => b.combo).join(', ') + '｜勝負度:' + appState.reports[2].finalVerdict : '（記録なし）'}
 
-・画像やメモから確定着順・決まり手・払戻を読み取る。resultComboは「1-2-3」形式。
-・postHitStatus／preHitStatusは「的中」「不的中」「見送り」のいずれか。
-・skipValidityは見送り判断が妥当だったかを一言で。
-・tagsは「#イン逃げ」「#展示ノイズ」など振り返り用の短いタグを3〜5個。
-・nextActionChecklistは、レース前の時点で確認できたことだけを3〜5項目（結果を知った後の後知恵は書かない）。`;
+${fill(pr.p3)}`;
     }
 
     // 旧形式（大文字type/nullable）を標準のJSON Schemaに変換
@@ -1198,7 +1357,7 @@ ${JSON.stringify(REFERENCE_DATA)}
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1">
               <div class="bg-navy-900/90 p-2 rounded-lg border border-slate-800">
-                <span class="text-slate-400 block text-[10px]">暫定買い目（最大6点）</span>
+                <span class="text-slate-400 block text-[10px]">暫定買い目（最大${appState.maxPoints}点）</span>
                 <div class="mt-0.5 font-bold text-white">${formatComboBadges(data.provisionalSummary)}</div>
               </div>
               <div class="bg-navy-900/90 p-2 rounded-lg border border-slate-800">
@@ -1316,7 +1475,7 @@ ${JSON.stringify(REFERENCE_DATA)}
 
           <!-- 1. 最終購入推奨買い目リスト -->
           <div class="space-y-1.5">
-            <h4 class="font-extrabold text-emerald-300 text-xs sm:text-sm">1. 【最終購入推奨】厳選買い目リスト（最大6点）</h4>
+            <h4 class="font-extrabold text-emerald-300 text-xs sm:text-sm">1. 【最終購入推奨】厳選買い目リスト（最大${appState.maxPoints}点）</h4>
             <div class="table-wrap rounded-xl border border-slate-700/80">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
@@ -1330,7 +1489,7 @@ ${JSON.stringify(REFERENCE_DATA)}
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800 bg-navy-900/50 font-mono">
-                  ${(data.bets || []).slice(0, 6).map(bet => {
+                  ${(data.bets || []).slice(0, appState.maxPoints).map(bet => {
                     const hasOdds = bet.actualOdds !== null && bet.actualOdds !== undefined && bet.actualOdds > 0;
                     const evVal = hasOdds ? ((bet.prob / 100) * bet.actualOdds).toFixed(2) : '-';
                     const evColor = hasOdds ? (parseFloat(evVal) >= 1.15 ? 'text-emerald-400 font-extrabold' : (parseFloat(evVal) >= 1.0 ? 'text-sky-300 font-bold' : 'text-rose-400')) : 'text-slate-400';
@@ -1368,14 +1527,14 @@ ${JSON.stringify(REFERENCE_DATA)}
               <p class="text-[11px] text-slate-400">${escapeHtml(data.updatedProbSummary)}</p>
             </div>
             <div class="rounded-xl bg-navy-950/70 border border-slate-800 p-3 space-y-1.5">
-              <h4 class="font-extrabold text-rose-300">4. 6点に絞るため削った目と理由</h4>
+              <h4 class="font-extrabold text-rose-300">4. ${appState.maxPoints}点に絞るため削った目と理由</h4>
               <p class="text-slate-200 leading-relaxed">${escapeHtml(data.cutBetsReason)}</p>
             </div>
           </div>
         `;
 
         // 資金配分シミュレーターを起動
-        initSimulatorFromBets((data.bets || []).slice(0, 6));
+        initSimulatorFromBets((data.bets || []).slice(0, appState.maxPoints));
         simSection.classList.remove('hidden');
 
         nextAction.innerHTML = `
@@ -1412,9 +1571,9 @@ ${JSON.stringify(REFERENCE_DATA)}
           </div>
 
           <div class="rounded-xl bg-navy-950/70 border border-slate-800 p-3.5 space-y-2 text-xs">
-            <h4 class="font-extrabold text-sky-300">1. レビュー（展開と6点絞り込みの答え合わせ）</h4>
+            <h4 class="font-extrabold text-sky-300">1. レビュー（展開と点数絞り込みの答え合わせ）</h4>
             <p><strong class="text-slate-200">■ 展開・1着候補の妥当性：</strong>${escapeHtml(data.scenarioReview)}</p>
-            <p><strong class="text-slate-200">■ 6点絞り込みの検証：</strong>${escapeHtml(data.narrowingReview)}</p>
+            <p><strong class="text-slate-200">■ 点数絞り込みの検証：</strong>${escapeHtml(data.narrowingReview)}</p>
           </div>
 
           <div class="rounded-xl bg-navy-950/70 border border-emerald-500/30 p-3.5 space-y-2 text-xs">
@@ -1679,6 +1838,7 @@ ${JSON.stringify(REFERENCE_DATA)}
 
     function init() {
       updateSettingsUI();
+      updateMaxPointsLabels();
       setupDropZone();
       switchPhase(1);
     }
