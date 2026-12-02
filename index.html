@@ -396,7 +396,8 @@
           <label class="block font-bold text-slate-300 mb-1">使用AIモデル</label>
           <select id="modelSelect" class="w-full rounded-xl bg-navy-950 border border-slate-700 text-white px-3 py-2.5 focus:outline-none focus:border-sky-400">
             <option value="gemini-3.8-flash">gemini-3.8-flash（最新・高速・画像認識高精度・推奨）</option>
-            <option value="gemini-3.8-pro">gemini-3.8-pro（最新・高度な推論向け）</option>
+            <option value="gemini-3.6-flash">gemini-3.6-flash（1つ前・混雑時の予備）</option>
+            <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite（軽量・回数制限に強い）</option>
             <option value="gemini-2.5-flash">gemini-2.5-flash（旧モデル・既存ユーザー向け）</option>
           </select>
         </div>
@@ -1060,7 +1061,7 @@ ${JSON.stringify(REFERENCE_DATA)}
           } catch (e) {
             lastErr = e;
             // APIキー・利用上限・モデル名の問題は書き方を変えても直らないので即終了
-            if (/API key|API_KEY|PERMISSION|quota|RESOURCE_EXHAUSTED|is not found|not supported for generateContent|タイムアウト/i.test(e.message)) throw e;
+            if (/API key|API_KEY|PERMISSION|quota|RESOURCE_EXHAUSTED|is not found|not supported for generateContent|タイムアウト|回数制限|混雑|通信|［429］|［5\d\d］/i.test(e.message)) throw e;
             console.warn(`形式 ${v.name} で失敗:`, e.message);
           }
         }
@@ -1093,30 +1094,57 @@ ${JSON.stringify(REFERENCE_DATA)}
       }
     }
 
-    async function fetchWithRetry(url, options, maxRetries = 3) {
-      let delay = 1000;
+    // 混雑・回数制限のときに順番に試す予備モデル（モデルごとに無料枠が別）
+    const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'];
+
+    async function fetchOnce(url, options, maxRetries) {
+      let delay = 2000;
+      let last = { status: 0, msg: '' };
       for (let i = 0; i < maxRetries; i++) {
-        const res = await fetch(url, options);
-        if (res.ok) return await res.json();
-        if (res.status === 429 || res.status >= 500) {
-          await new Promise(r => setTimeout(r, delay));
-          delay *= 2;
+        let res;
+        try {
+          res = await fetch(url, options);
+        } catch (e) {
+          last = { status: 0, msg: '通信に失敗しました（電波状況を確認してください）' };
+          await new Promise(r => setTimeout(r, delay)); delay *= 2;
           continue;
         }
-        const errBody = await res.json().catch(() => ({}));
-        const errMsg = errBody?.error?.message || `HTTP ${res.status}`;
-        // 新規ユーザー向けのモデル廃止エラーが出た場合、自動的に gemini-3.8-flash に切り替えて再試行
-        if (errMsg.includes('no longer available to new users') && !url.includes('gemini-3.8-flash')) {
-          appState.model = 'gemini-3.8-flash';
-          localStorage.setItem('br_gemini_model', 'gemini-3.8-flash');
-          updateSettingsUI();
-          const fallbackUrl = url.replace(/models\/[^:]+:/, 'models/gemini-3.8-flash:');
-          const retryRes = await fetch(fallbackUrl, options);
-          if (retryRes.ok) return await retryRes.json();
+        if (res.ok) return { ok: true, data: await res.json() };
+        const body = await res.json().catch(() => ({}));
+        last = { status: res.status, msg: body?.error?.message || `HTTP ${res.status}` };
+        const isQuota = res.status === 429 && /quota|limit: ?0|per day|PerDay|exceeded/i.test(last.msg);
+        if ((res.status === 429 || res.status >= 500) && !isQuota && i < maxRetries - 1) {
+          await new Promise(r => setTimeout(r, delay)); delay *= 2;
+          continue;
         }
-        throw new Error(errMsg);
+        break;
       }
-      throw new Error('APIリクエストがタイムアウトまたは制限に達しました。少し待って再試行してください。');
+      return { ok: false, ...last };
+    }
+
+    async function fetchWithRetry(url, options, maxRetries = 3) {
+      const first = await fetchOnce(url, options, maxRetries);
+      if (first.ok) return first.data;
+
+      // 混雑(5xx)・回数制限(429)・新規提供終了のときは予備モデルに切り替えて再挑戦
+      const canFallback = first.status === 429 || first.status >= 500 || first.status === 0 || /no longer available/i.test(first.msg);
+      if (canFallback) {
+        const current = (url.match(/models\/([^:]+):/) || [])[1];
+        for (const m of FALLBACK_MODELS.filter(x => x !== current)) {
+          const r = await fetchOnce(url.replace(/models\/[^:]+:/, `models/${m}:`), options, 2);
+          if (r.ok) {
+            showToast(`${current} が使えなかったため ${m} で分析しました`, 'warn');
+            return r.data;
+          }
+        }
+      }
+
+      let hint = '';
+      if (first.status === 429) hint = '回数制限に達しています（無料枠は1分あたり・1日あたりの上限があります）。数分〜翌日まで待つか、画像の枚数を減らしてください。';
+      else if (first.status >= 500) hint = 'Gemini側が混雑しています。少し時間をおいて再試行してください。';
+      else if (first.status === 400) hint = 'リクエスト内容が受け付けられませんでした。';
+      else if (first.status === 403) hint = 'APIキーの権限がありません。キーを作り直してください。';
+      throw new Error(`${hint}［${first.status || '通信'}］${first.msg}`);
     }
 
     // =========================================================================
