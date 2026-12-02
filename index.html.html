@@ -1,0 +1,1670 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>BOATRACE PRO ANALYST | 6点凝縮・三連単AIアナリスト</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            navy: {
+              950: '#040b16',
+              900: '#081326',
+              800: '#0e203d',
+              700: '#16315c',
+            },
+            marine: {
+              400: '#38bdf8',
+              500: '#0ea5e9',
+              600: '#0284c7',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* カスタムスクロールバー & iPhone Safari最適化 */
+    body {
+      background-color: #040b16;
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: none;
+    }
+    .glass-card {
+      background: rgba(14, 32, 61, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+    }
+    .boat-badge-1 { background: #ffffff; color: #0f172a; border: 1.5px solid #cbd5e1; }
+    .boat-badge-2 { background: #0f172a; color: #ffffff; border: 1.5px solid #475569; }
+    .boat-badge-3 { background: #ef4444; color: #ffffff; border: 1.5px solid #fca5a5; }
+    .boat-badge-4 { background: #2563eb; color: #ffffff; border: 1.5px solid #93c5fd; }
+    .boat-badge-5 { background: #eab308; color: #0f172a; border: 1.5px solid #fef08a; }
+    .boat-badge-6 { background: #16a34a; color: #ffffff; border: 1.5px solid #86efac; }
+
+    /* ローディングパルス */
+    @keyframes radar {
+      0% { transform: scale(0.8); opacity: 0.8; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+    .animate-radar {
+      animation: radar 1.6s cubic-bezier(0, 0.2, 0.8, 1) infinite;
+    }
+    /* 横スクロール防止 & テーブル最適化 */
+    .table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #081326; }
+    ::-webkit-scrollbar-thumb { background: #1e3a6e; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-marine-500 selection:text-white pb-16">
+
+  <!-- トースト通知（alert代替） -->
+  <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
+
+  <!-- ヘッダー -->
+  <header class="sticky top-0 z-40 bg-navy-950/90 backdrop-blur-md border-b border-sky-500/20 px-3 py-2.5">
+    <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/20 shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M14 7h7v7"/>
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-white flex items-center gap-1.5">
+            BOATRACE <span class="text-sky-400">PRO AI</span>
+          </h1>
+          <p class="text-[10px] text-slate-400 truncate">6点凝縮・物理展開＆期待値アナリスト</p>
+        </div>
+      </div>
+
+      <!-- ヘッダー操作ボタン群（片手タップしやすいサイズ） -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button onclick="openModal('refModal')" title="調査データリファレンス" class="p-2 rounded-xl bg-navy-800 hover:bg-navy-700 active:scale-95 text-sky-300 border border-sky-500/25 transition flex items-center gap-1 text-xs font-bold">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+          <span class="hidden sm:inline">調査DB</span>
+        </button>
+        <button onclick="openModal('settingsModal')" id="headerSettingsBtn" title="APIキー・モデル設定" class="p-2 rounded-xl bg-navy-800 hover:bg-navy-700 active:scale-95 text-slate-200 border border-slate-700 transition flex items-center gap-1 text-xs font-bold relative">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span id="apiStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        </button>
+        <button onclick="downloadSelfHtml()" title="このアプリ(HTML)を保存" class="p-2 rounded-xl bg-navy-800 hover:bg-navy-700 active:scale-95 text-emerald-300 border border-emerald-500/25 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+        </button>
+        <button onclick="openModal('resetModal')" title="新規レースリセット" class="p-2 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 active:scale-95 text-rose-300 border border-rose-500/30 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ステータスバー（ロック状態＆モデル表示） -->
+  <div class="bg-navy-900/80 border-b border-slate-800 px-3 py-1.5 text-[11px]">
+    <div class="max-w-3xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 font-mono font-semibold border border-sky-500/20" id="activeModelBadge">gemini-3.8-flash</span>
+        <span id="lockStatusBadge" class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-400 flex items-center gap-1">
+          <span>🔓 展示前未ロック</span>
+        </span>
+      </div>
+      <div class="text-slate-400">
+        基準DB: <span class="text-slate-200 font-medium">2026年11月末〜12月調査</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 w-full max-w-3xl mx-auto px-3 pt-3 space-y-4">
+
+    <!-- フェーズ切り替えタブ -->
+    <nav class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-navy-900 border border-slate-800 shadow-inner">
+      <button onclick="switchPhase(1)" id="tab-1" class="phase-tab py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition flex flex-col items-center justify-center gap-0.5 bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md">
+        <span class="text-[10px] opacity-85 font-mono">PHASE 01</span>
+        <span>展示前予想</span>
+      </button>
+      <button onclick="switchPhase(2)" id="tab-2" class="phase-tab py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white">
+        <span class="text-[10px] opacity-75 font-mono">PHASE 02</span>
+        <span>展示後・結論</span>
+      </button>
+      <button onclick="switchPhase(3)" id="tab-3" class="phase-tab py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white">
+        <span class="text-[10px] opacity-75 font-mono">PHASE 03</span>
+        <span>結果検証</span>
+      </button>
+    </nav>
+
+    <!-- フェーズ説明バナー -->
+    <div id="phaseBanner" class="rounded-xl bg-sky-950/40 border border-sky-500/25 p-3 text-xs text-sky-200 flex items-start gap-2.5">
+      <span class="text-base leading-none mt-0.5">📋</span>
+      <div id="phaseBannerText" class="leading-relaxed">
+        <strong>【フェーズ1：展示前予想】</strong>出走表・モーター/コース別成績のスクショ（最大6枚）をアップしてください。内蔵の『2027年前期新級別・賞金ランク・F休みリスト』と全6艇を自動照合し、基準シナリオをロックします。
+      </div>
+    </div>
+
+    <!-- 入力エリアカード -->
+    <section class="glass-card rounded-2xl p-3.5 sm:p-4 space-y-3.5 shadow-xl">
+      <!-- レース基本情報クイック入力（任意・場名選択は水面バイアス自動付与） -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">開催場（任意/画像から自動読取）</label>
+          <select id="stadiumSelect" class="w-full rounded-xl bg-navy-950 border border-slate-700 text-slate-100 text-xs sm:text-sm px-2.5 py-2.5 focus:outline-none focus:border-sky-400">
+            <option value="">画像から自動判定</option>
+            <option value="桐生">01# 桐生</option>
+            <option value="戸田">02# 戸田（アウト1着率全国1位24.2%）</option>
+            <option value="江戸川">03# 江戸川（2号艇1着率全国1位18.11%）</option>
+            <option value="平和島">04# 平和島</option>
+            <option value="多摩川">05# 多摩川</option>
+            <option value="浜名湖">06# 浜名湖</option>
+            <option value="蒲郡">07# 蒲郡</option>
+            <option value="常滑">08# 常滑</option>
+            <option value="津">09# 津</option>
+            <option value="三国">10# 三国</option>
+            <option value="びわこ">11# びわこ</option>
+            <option value="住之江">12# 住之江</option>
+            <option value="尼崎">13# 尼崎</option>
+            <option value="鳴門">14# 鳴門</option>
+            <option value="丸亀">15# 丸亀</option>
+            <option value="児島">16# 児島</option>
+            <option value="宮島">17# 宮島</option>
+            <option value="徳山">18# 徳山（アウト1着率最低14.2%/イン最強）</option>
+            <option value="下関">19# 下関</option>
+            <option value="若松">20# 若松</option>
+            <option value="芦屋">21# 芦屋</option>
+            <option value="福岡">22# 福岡</option>
+            <option value="唐津">23# 唐津</option>
+            <option value="大村">24# 大村</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">レース番号（任意）</label>
+          <select id="raceNumSelect" class="w-full rounded-xl bg-navy-950 border border-slate-700 text-slate-100 text-xs sm:text-sm px-2.5 py-2.5 focus:outline-none focus:border-sky-400">
+            <option value="">画像から自動判定</option>
+            <option value="1R">1R</option><option value="2R">2R</option><option value="3R">3R</option>
+            <option value="4R">4R</option><option value="5R">5R</option><option value="6R">6R</option>
+            <option value="7R">7R</option><option value="8R">8R</option><option value="9R">9R</option>
+            <option value="10R">10R</option><option value="11R">11R</option><option value="12R">12R（優勝戦/選抜/特選）</option>
+          </select>
+        </div>
+        <div class="col-span-2 sm:col-span-1">
+          <label class="block text-[11px] font-bold text-slate-400 mb-1">総予算目安（円）</label>
+          <input type="number" id="budgetInput" value="6000" step="100" min="600" placeholder="6000"
+            oninput="syncBudget(this.value)"
+            class="w-full rounded-xl bg-navy-950 border border-slate-700 text-slate-100 font-mono text-xs sm:text-sm px-3 py-2.5 focus:outline-none focus:border-sky-400">
+        </div>
+      </div>
+
+      <!-- 画像ドラッグ＆ドロップ / カメラロール選択エリア -->
+      <div>
+        <div class="flex items-center justify-between mb-1.5">
+          <label class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+            <span>📸 スクリーンショット画像（最大6枚）</span>
+            <span id="imageCountBadge" class="px-2 py-0.5 rounded-full bg-navy-800 text-sky-400 font-mono text-[11px]">0 / 6</span>
+          </label>
+          <button type="button" onclick="clearCurrentImages()" id="clearImagesBtn" class="hidden text-[11px] text-rose-400 hover:text-rose-300 font-bold">
+            画像を全削除
+          </button>
+        </div>
+
+        <div id="dropZone" onclick="document.getElementById('fileInput').click()"
+          class="relative rounded-2xl border-2 border-dashed border-sky-500/40 bg-navy-950/70 hover:bg-navy-900/90 hover:border-sky-400 transition p-4 text-center cursor-pointer active:scale-[0.99]">
+          <input type="file" id="fileInput" accept="image/*" multiple class="hidden" onchange="handleFileSelect(event)">
+          <div class="flex flex-col items-center justify-center gap-1.5 py-1">
+            <div class="w-10 h-10 rounded-full bg-sky-500/15 text-sky-400 flex items-center justify-center">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+              </svg>
+            </div>
+            <p class="text-xs sm:text-sm font-bold text-slate-200">タップして画像を選択 / ドラッグ＆ドロップ</p>
+            <p id="dropZoneHint" class="text-[11px] text-slate-400">出走表・コース別成績・モーター勝率・水面情報など一括選択OK</p>
+          </div>
+        </div>
+
+        <!-- サムネイル一覧 -->
+        <div id="thumbnailGrid" class="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-2.5 empty:hidden"></div>
+      </div>
+
+      <!-- 追加テキストメモ -->
+      <div>
+        <label class="block text-xs font-bold text-slate-300 mb-1" id="memoLabel">📝 補足テキスト・データ貼り付け（任意）</label>
+        <textarea id="memoInput" rows="2" placeholder="例：進入固定、風速4m向かい風、部品交換情報やオッズテキストなど"
+          class="w-full rounded-xl bg-navy-950 border border-slate-700 text-slate-100 text-xs sm:text-sm p-2.5 focus:outline-none focus:border-sky-400 placeholder:text-slate-500"></textarea>
+      </div>
+
+      <!-- フェーズ2専用：展示ロック状態表示 -->
+      <div id="lockedSummaryBox" class="hidden rounded-xl bg-navy-950/90 border border-emerald-500/30 p-3 text-xs space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-emerald-400 flex items-center gap-1">🔒 フェーズ1（展示前予想）ロック済み</span>
+          <span class="text-[10px] text-slate-400">変更は4大トリガーのみ許可</span>
+        </div>
+        <p id="lockedPreviewText" class="text-slate-300 line-clamp-2 text-[11px]"></p>
+      </div>
+
+      <!-- 実行ボタン -->
+      <button id="analyzeBtn" onclick="runAnalysis()"
+        class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base shadow-lg shadow-sky-500/25 transition flex items-center justify-center gap-2">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+        </svg>
+        <span id="analyzeBtnText">フェーズ1：展示前分析を実行してロック</span>
+      </button>
+    </section>
+
+    <!-- ローディング表示 -->
+    <div id="loadingCard" class="hidden glass-card rounded-2xl p-6 text-center space-y-4">
+      <div class="relative w-14 h-14 mx-auto flex items-center justify-center">
+        <div class="absolute inset-0 rounded-full bg-sky-500/30 animate-radar"></div>
+        <div class="w-10 h-10 rounded-full bg-sky-500 flex items-center justify-center text-white font-bold shadow-lg">AI</div>
+      </div>
+      <div class="space-y-1">
+        <p id="loadingTitle" class="text-sm font-extrabold text-sky-300">全6艇データ照合＆1マーク展開シミュレーション中...</p>
+        <p class="text-xs text-slate-400">2027年前期新級別・賞金ランク・F休み・水面バイアスを解析しています</p>
+      </div>
+    </div>
+
+    <!-- AI分析結果レポート出力エリア -->
+    <section id="resultSection" class="hidden space-y-4">
+      <div class="glass-card rounded-2xl overflow-hidden shadow-2xl border border-sky-400/30">
+        <!-- レポートヘッダー -->
+        <div class="bg-gradient-to-r from-navy-800 to-navy-900 px-4 py-3 border-b border-sky-500/20 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span id="reportPhaseBadge" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-sky-500 text-white">PHASE 1</span>
+            <h2 id="reportTitle" class="text-sm sm:text-base font-extrabold text-white">分析レポート</h2>
+          </div>
+          <button onclick="copyReportText()" class="px-3 py-1.5 rounded-lg bg-navy-950 hover:bg-slate-800 active:scale-95 text-xs font-bold text-sky-300 border border-sky-500/30 flex items-center gap-1 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+            <span>コピー</span>
+          </button>
+        </div>
+
+        <!-- 構造化HTMLレンダリング本体 -->
+        <div id="reportContainer" class="p-3.5 sm:p-5 space-y-4 text-xs sm:text-sm leading-relaxed"></div>
+      </div>
+
+      <!-- フェーズ2専用：資金配分シミュレーター -->
+      <div id="simulatorSection" class="hidden glass-card rounded-2xl p-4 sm:p-5 border border-emerald-500/30 space-y-4 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/80 pb-3">
+          <div>
+            <h3 class="text-sm sm:text-base font-extrabold text-emerald-400 flex items-center gap-1.5">
+              <span>💰 資金配分シミュレーター（最大6点）</span>
+            </h3>
+            <p class="text-[11px] text-slate-400">AI抽出買い目の確率・オッズから最適配分とトリガミを自動計算</p>
+          </div>
+          <div id="synthOddsBadge" class="px-3 py-1 rounded-xl bg-navy-950 border border-slate-700 text-xs font-mono">
+            合成オッズ: <span class="font-bold text-amber-300">-</span>
+          </div>
+        </div>
+
+        <!-- 総予算＆配分モード切り替え -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 mb-1">投資総予算（100円単位）</label>
+            <div class="flex items-center gap-1.5">
+              <input type="number" id="simBudget" value="6000" step="100" min="100" oninput="recalcSimulation()"
+                class="w-full rounded-xl bg-navy-950 border border-slate-700 text-white font-mono font-bold text-sm px-3 py-2 focus:outline-none focus:border-emerald-400">
+              <button onclick="setSimBudget(3000)" class="px-2.5 py-2 rounded-xl bg-navy-800 text-xs font-mono text-slate-300 hover:bg-navy-700">3千</button>
+              <button onclick="setSimBudget(6000)" class="px-2.5 py-2 rounded-xl bg-navy-800 text-xs font-mono text-slate-300 hover:bg-navy-700">6千</button>
+              <button onclick="setSimBudget(10000)" class="px-2.5 py-2 rounded-xl bg-navy-800 text-xs font-mono text-slate-300 hover:bg-navy-700">1万</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 mb-1">配分アルゴリズム</label>
+            <div class="grid grid-cols-3 gap-1 bg-navy-950 p-1 rounded-xl border border-slate-700">
+              <button onclick="setAllocMode('equal')" id="mode-equal" class="alloc-btn py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white">均等配分</button>
+              <button onclick="setAllocMode('even_payout')" id="mode-even_payout" class="alloc-btn py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white">払戻均等</button>
+              <button onclick="setAllocMode('ev_tilt')" id="mode-ev_tilt" class="alloc-btn py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white">期待値傾斜</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- トリガミ警告バナー -->
+        <div id="torigamiWarning" class="hidden rounded-xl bg-rose-950/70 border border-rose-500/50 p-2.5 text-xs text-rose-200 flex items-center gap-2">
+          <span class="text-base">⚠️</span>
+          <span id="torigamiText">トリガミ警告：的中しても総投資額を下回る買い目が含まれています。</span>
+        </div>
+
+        <!-- 買い目別配分テーブル（オッズ手入力編集も可能） -->
+        <div class="table-wrap rounded-xl border border-slate-700/80">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-navy-950 text-slate-400 border-b border-slate-700">
+                <th class="py-2 px-2.5">買い目</th>
+                <th class="py-2 px-2 text-right">確率</th>
+                <th class="py-2 px-2 text-right">オッズ(編集可)</th>
+                <th class="py-2 px-2 text-right">期待値</th>
+                <th class="py-2 px-2 text-right">投資額</th>
+                <th class="py-2 px-2.5 text-right">想定払戻</th>
+              </tr>
+            </thead>
+            <tbody id="simTableBody" class="divide-y divide-slate-800 bg-navy-900/50 font-mono"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 次フェーズへの誘導ボタン -->
+      <div id="nextPhaseAction" class="flex justify-end"></div>
+    </section>
+
+  </main>
+
+  <!-- ==================== モーダル群 ==================== -->
+
+  <!-- 1. 設定モーダル（APIキー・モデル選択） -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card w-full max-w-md rounded-2xl p-5 space-y-4 border border-sky-500/30 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">⚙️ APIキー・モデル設定</h3>
+        <button onclick="closeModal('settingsModal')" class="text-slate-400 hover:text-white p-1">✕</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="font-bold text-slate-300">Gemini API Key</label>
+            <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer"
+              class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 font-bold hover:bg-sky-500/30 transition">
+              🔗 無料でキーを取得する ↗
+            </a>
+          </div>
+          <input type="password" id="apiKeyInput" placeholder="AQ. または AIzaSy... を貼り付け"
+            class="w-full rounded-xl bg-navy-950 border border-slate-700 text-white font-mono px-3 py-2.5 focus:outline-none focus:border-sky-400">
+          <div class="mt-2 rounded-xl bg-navy-950/90 border border-slate-800 p-2.5 space-y-1 text-[11px] text-slate-300">
+            <p class="font-bold text-sky-300">📖 取得手順（約1分・無料枠あり）：</p>
+            <ol class="list-decimal list-inside space-y-0.5 text-slate-400">
+              <li>上の「無料でキーを取得する」をタップ</li>
+              <li>Googleアカウントでログイン</li>
+              <li>「APIキーを作成」を押して <code class="text-slate-200">AQ.〜</code>（または <code class="text-slate-200">AIzaSy〜</code>）をコピー</li>
+              <li>上の欄に貼り付けて「保存する」をタップ</li>
+            </ol>
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">使用AIモデル</label>
+          <select id="modelSelect" class="w-full rounded-xl bg-navy-950 border border-slate-700 text-white px-3 py-2.5 focus:outline-none focus:border-sky-400">
+            <option value="gemini-3.8-flash">gemini-3.8-flash（最新・高速・画像認識高精度・推奨）</option>
+            <option value="gemini-3.8-pro">gemini-3.8-pro（最新・高度な推論向け）</option>
+            <option value="gemini-2.5-flash">gemini-2.5-flash（旧モデル・既存ユーザー向け）</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeModal('settingsModal')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">キャンセル</button>
+        <button onclick="saveSettings()" class="px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold shadow-lg">保存する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. 調査データリファレンスモーダル -->
+  <div id="refModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+    <div class="glass-card w-full max-w-2xl max-h-[86vh] rounded-2xl flex flex-col border border-sky-500/30 shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-700 shrink-0">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-sky-300">📚 競艇選手別成績と予想指標調査（内蔵DB）</h3>
+          <p class="text-[10px] text-slate-400">2026年11月末〜12月基準｜全レース分析時に自動照合されます</p>
+        </div>
+        <button onclick="closeModal('refModal')" class="text-slate-400 hover:text-white p-1.5 text-lg">✕</button>
+      </div>
+      <!-- 検索フィルタ -->
+      <div class="px-4 py-2 bg-navy-950/60 border-b border-slate-800 shrink-0">
+        <input type="text" id="refSearchInput" oninput="filterRefData(this.value)" placeholder="選手名・場名で検索（例：大山千広、新田雄史、戸田）..."
+          class="w-full rounded-xl bg-navy-900 border border-slate-700 text-xs text-white px-3 py-2 focus:outline-none focus:border-sky-400">
+      </div>
+      <div id="refModalBody" class="p-4 overflow-y-auto space-y-4 text-xs leading-relaxed"></div>
+    </div>
+  </div>
+
+  <!-- 3. 新規レースリセット確認モーダル -->
+  <div id="resetModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-card w-full max-w-sm rounded-2xl p-5 space-y-4 border border-rose-500/30">
+      <h3 class="text-base font-extrabold text-white">🔄 新規レースリセット</h3>
+      <p class="text-xs text-slate-300 leading-relaxed">現在の画像・展示前ロックデータ・分析レポートをすべてクリアして、新しいレースの予想を開始しますか？</p>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeModal('resetModal')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">戻る</button>
+        <button onclick="resetAllRaceData()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold">リセット実行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. 画像拡大プレビューモーダル -->
+  <div id="imagePreviewModal" onclick="closeModal('imagePreviewModal')" class="fixed inset-0 z-50 hidden bg-black/90 flex items-center justify-center p-3">
+    <img id="previewModalImg" src="" alt="拡大プレビュー" class="max-w-full max-h-[90vh] rounded-xl shadow-2xl object-contain">
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 内蔵リファレンスデータ（『競艇選手別成績と予想指標調査』2026年11月末〜12月基準）
+    // =========================================================================
+    const REFERENCE_DATA = {
+      meta: {
+        title: "競艇選手別成績と予想指標調査",
+        updated: "2026年11月末〜12月基準（2027年前期級別審査確定反映）"
+      },
+      newGrade2027H1: {
+        title: "1. 2027年前期（2026/5/1〜10/31審査・2027/1/1適用）新級別ギャップ",
+        categories: [
+          {
+            label: "復帰・飛び級A1（現行級別より実力上位・過小評価狙い目）",
+            badgeColor: "emerald",
+            items: [
+              "大山千広 (4885 / 勝率7.36 / A2→A1復帰)",
+              "浜田亜理沙 (4546 / 勝率7.02 / B1→A1飛び級)",
+              "長嶋万記 (4190 / 勝率6.42 / B2→A1飛び級)"
+            ]
+          },
+          {
+            label: "初A1昇格（勢い・機力引き上げ期待）",
+            badgeColor: "sky",
+            items: [
+              "平川香織 (7.17 / A2→A1)", "山田丈 (6.71 / A2→A1)", "安河内鈴之介 (6.70 / A2→A1)",
+              "山口晃朋 (6.65 / A2→A1)", "百武翔 (6.54 / A2→A1)", "刑部亜里紗 (6.52 / A2→A1)",
+              "為本智也 (6.37 / B1→A1)", "松井友汰 (6.31 / 初A1)", "柴田朋哉 (6.30 / B1→A1)",
+              "山田佑樹 (6.29 / B1→A1)", "岡部大輝 (6.27 / 初A1)"
+            ]
+          },
+          {
+            label: "若手A2昇格（B1表記だがA2級実力）",
+            badgeColor: "indigo",
+            items: [
+              "宮崎心之介 (6.26 / B1→A2)", "小林甘寧 (B1→A2)", "小林京平 (B1→A2)", "澁川夏 (B1→A2)"
+            ]
+          },
+          {
+            label: "勝率高・出走不足降格（表示B2/A2でも中身はA1級）",
+            badgeColor: "amber",
+            items: [
+              "中辻崇人 (7.22 / A1→A2)", "末永和也 (6.88 / A1→A2)",
+              "小野達哉 (B2降格も実力A級)", "野口勝弘 (B2降格も実力A級)",
+              "野田なづき (B2降格も実力A級)", "戸敷晃美 (B2降格も実力A級)"
+            ]
+          },
+          {
+            label: "成績低下・A2降格 / F2大幅降格（現行A1表記の過剰人気警戒）",
+            badgeColor: "rose",
+            items: [
+              "守屋美穂 (5.89 / A2降格)", "高憧四季 (6.05 / A2降格)", "井上遥妃 (6.20 / A2降格)",
+              "鎌倉涼 (A2降格)", "實森美祐 (A2降格)",
+              "鰐部太空海 (4.68 / F2大幅降格)", "前田紗希 (5.56 / 大幅降格)"
+            ]
+          }
+        ]
+      },
+      prizeRanking2026: {
+        title: "2. 2026年獲得賞金ランキング上位（11月下旬時点・グランプリ/QC勝負駆け）",
+        overallTop40: [
+          "1位 峰竜太(1.96億/勝率8.85)", "2位 定松勇樹(1.32億/前期F2未消化あり)", "3位 山田康二(1.32億/勝率8.10)",
+          "4位 池田浩二(1.20億)", "5位 丸野一樹(1.20億)", "6位 白井英治(1.18億)", "7位 吉田拡郎(1.07億)",
+          "8位 馬場貴也(1.06億)", "9位 茅原悠紀", "10位 上條暢嵩", "11位 新田雄史", "12位 毒島誠",
+          "13位 西山貴浩", "14位 桐生順平", "15位 山口剛", "16位 上野真之介", "17位 宮地元輝", "18位 磯部誠",
+          "19位 平本真之", "20位 小池修平", "21位 宮之原輝紀", "22位 岩瀬裕亮", "23位 木下翔太", "24位 大上卓人",
+          "25位 仲谷颯仁", "26位 佐藤翼", "27位 松井繁", "28位 西岡顕心", "29位 山崎郡", "30位 瓜生正義",
+          "31位 遠藤エミ", "32位 篠崎仁志", "33位 中島孝平", "34位 海野康志郎", "35位 末永和也",
+          "36位 篠崎元志", "37位 菊地孝平", "38位 久田敏之", "39位 大峯豊", "40位 関浩哉"
+        ],
+        ladiesTop16: [
+          "1位 遠藤エミ", "2位 川野芽唯", "3位 田口節子(女子勝率1位7.62)", "4位 鎌倉涼",
+          "5位 西橋奈未", "6位 三浦永理", "7位 守屋美穂", "8位 平山智加", "9位 小芦るり華",
+          "10位 高憧四季", "11位 小野生奈", "12位 米丸乃絵(QCボーダー)", "13位 渡邉優美",
+          "14位 松尾夏海", "15位 倉持莉々", "16位 大山千広"
+        ]
+      },
+      fLeaveWatchlist: {
+        title: "3. F休み・隠れF持ち警戒リスト（2026年11月下旬〜12月）",
+        decMain: [
+          "新田雄史 (12/2〜1/30・60日)", "石橋道友 (12/5〜1/3)", "山田康二 (12/9〜1/7)",
+          "仲谷颯仁 (12/9〜1/7)", "宮地元輝 (12/9〜1/7)", "椎名豊 (12/12〜1/10)",
+          "渡邉和将 (12/12〜1/10)", "村上遼 (12/12〜1/10)", "池田浩二 (12/12〜30日)"
+        ],
+        decOthers: [
+          "佐々木和伸 (12/2〜)", "佐々木大河 (12/4〜)", "西川拓利 (12/4〜)",
+          "今泉博人 (12/6〜)", "廣部大明 (12/6〜)", "山戸信二 (12/6〜)", "前出達吉 (12/6〜)",
+          "島田一生 (12/7〜)", "豊田訓靖 (12/7〜)", "木場悠介 (12/8〜)", "岡部浩 (12/8〜)",
+          "永松良教 (12/9〜)", "中田元泰 (12/10〜)", "川原涼 (12/12〜)", "井澤聖奈 (12/12〜)",
+          "青木幸太郎 (12/13〜)", "三村岳人 (12/15〜)", "豊田祥生 (12/15〜)",
+          "入海馨 (12/17〜)", "伊藤紘章 (12/17〜)", "吉田一郎 (12/19〜)"
+        ],
+        novDecReturn: [
+          "村岡賢人 (12/1〜60日)", "佐藤悠 (12/5〜60日)",
+          "浜田亜理沙・赤井睦・渡辺千草・林恵祐 (11/6〜12/5)",
+          "太田和美・古川誠之 (11/11〜12/10)", "野田昇吾・水口由紀 (11/15〜12/14)",
+          "松尾拓 (11/19〜12/18)", "柳生泰二・澤田尚也 (11/20〜12/19)",
+          "倉持莉々・西丸侑太朗・桑原悠・西岡顕心・辻栄蔵・中村晃朋 (11/21〜12/20)",
+          "永田啓二・小林甘寧 (11/25〜12/24)", "眞鳥康太 (11/27〜12/31)",
+          "堀本裕也・西原明生・井手良太・内山七海 (11/30〜12/29)"
+        ]
+      },
+      venueBias: {
+        title: "4. 水面・統計バイアス",
+        items: [
+          "全国1号艇1着率平均：54.68%（A1級1号艇：70.7%）",
+          "イン巧者筆頭：前田滉（イン1着率 91.67%）／ 平均ST1位：原田幸哉（0.10）",
+          "アウト（4〜6コース）1着率：最高＝戸田（24.2%・荒れ水面）、最低＝徳山（14.2%・イン最強）、全国平均18.8%",
+          "江戸川：2号艇1着率全国1位（18.11%・差し有利・難水面）"
+        ]
+      }
+    };
+
+    // =========================================================================
+    // 2. アプリケーション状態管理
+    // =========================================================================
+    const savedModel = localStorage.getItem('br_gemini_model');
+    const defaultModel = (!savedModel || savedModel === 'gemini-2.5-flash' || savedModel === 'gemini-2.5-pro')
+      ? 'gemini-3.8-flash'
+      : savedModel;
+
+    const appState = {
+      currentPhase: 1,
+      apiKey: localStorage.getItem('br_gemini_api_key') || '',
+      model: defaultModel,
+      images: { 1: [], 2: [], 3: [] }, // { id, base64, mimeType, dataUrl, name }
+      memos: { 1: '', 2: '', 3: '' },
+      reports: { 1: null, 2: null, 3: null },
+      lockedPhase1Summary: null,
+      simBets: [],
+      allocMode: 'equal'
+    };
+
+    const MAX_IMAGES = 6;
+
+    const PHASE_CONFIG = {
+      1: {
+        banner: '<strong>【フェーズ1：展示前予想】</strong>出走表・モーター/コース別成績のスクショ（最大6枚）をアップしてください。内蔵の『2027年前期新級別・賞金ランク・F休みリスト』と全6艇を自動照合し、基準シナリオをロックします。',
+        btnText: 'フェーズ1：展示前分析を実行してロック',
+        memoLabel: '📝 補足テキスト・データ貼り付け（任意）',
+        memoPlaceholder: '例：進入固定、風速4m向かい風、部品交換情報やオッズテキストなど',
+        hint: '出走表・コース別成績・モーター勝率・水面情報など一括選択OK',
+        loadingTitle: '全6艇データ照合＆1マーク展開シミュレーション中...'
+      },
+      2: {
+        banner: '<strong>【フェーズ2：展示後・最終結論】</strong>展示タイム・周回/まわり足・スタート展示・進入・直前オッズのスクショをアップしてください。フェーズ1のロック内容を基準に、4大トリガー（進入変化／展示の大きな差／部品交換・チルト変更／風・波の急変）だけを反映して最大6点に絞ります。',
+        btnText: 'フェーズ2：展示後の最終結論を出す',
+        memoLabel: '📝 展示メモ・オッズ貼り付け（任意）',
+        memoPlaceholder: '例：3号艇ペラ交換、2コース進入で4カド、展示タイム1位は5号艇、1-2-3 12.5倍 など',
+        hint: '直前情報・展示タイム・スタート展示・オッズ画面など',
+        loadingTitle: '展示情報の検証＆6点凝縮の計算中...'
+      },
+      3: {
+        banner: '<strong>【フェーズ3：結果検証】</strong>確定したレース結果（着順・決まり手・払戻）のスクショかテキストを入れてください。展示前・展示後の予想と答え合わせをして、次回の改善点を出します。',
+        btnText: 'フェーズ3：結果を検証する',
+        memoLabel: '📝 結果メモ（任意）',
+        memoPlaceholder: '例：1-4-2 逃げ 3,450円、4号艇がカド伸び など',
+        hint: 'レース結果・払戻金の画面など',
+        loadingTitle: '予想と結果の答え合わせ中...'
+      }
+    };
+
+    // =========================================================================
+    // 3. 共通UI（トースト・モーダル・設定）
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-900/95 border-emerald-400/60 text-emerald-100',
+        error: 'bg-rose-900/95 border-rose-400/60 text-rose-100',
+        warn: 'bg-amber-900/95 border-amber-400/60 text-amber-100',
+        info: 'bg-navy-800/95 border-sky-400/50 text-sky-100'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto rounded-xl border px-3 py-2.5 text-xs font-bold shadow-xl transition-opacity duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; }, type === 'error' ? 5500 : 3000);
+      setTimeout(() => { el.remove(); }, type === 'error' ? 5900 : 3400);
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (id === 'settingsModal') updateSettingsUI();
+      if (id === 'refModal') renderRefModalContent(document.getElementById('refSearchInput').value || '');
+      el.classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    }
+
+    function updateSettingsUI() {
+      const keyInput = document.getElementById('apiKeyInput');
+      const modelSelect = document.getElementById('modelSelect');
+      keyInput.value = appState.apiKey;
+      if (![...modelSelect.options].some(o => o.value === appState.model)) {
+        const opt = document.createElement('option');
+        opt.value = appState.model;
+        opt.textContent = appState.model;
+        modelSelect.appendChild(opt);
+      }
+      modelSelect.value = appState.model;
+      document.getElementById('activeModelBadge').textContent = appState.model;
+      const dot = document.getElementById('apiStatusDot');
+      dot.className = `w-2 h-2 rounded-full ${appState.apiKey ? 'bg-emerald-400' : 'bg-amber-400'}`;
+    }
+
+    function saveSettings() {
+      const key = document.getElementById('apiKeyInput').value.trim();
+      const model = document.getElementById('modelSelect').value;
+      appState.apiKey = key;
+      appState.model = model;
+      try {
+        if (key) localStorage.setItem('br_gemini_api_key', key);
+        else localStorage.removeItem('br_gemini_api_key');
+        localStorage.setItem('br_gemini_model', model);
+      } catch (e) { /* 保存できない環境でもメモリ上は有効 */ }
+      updateSettingsUI();
+      closeModal('settingsModal');
+      showToast(key ? '設定を保存しました' : 'APIキーが空です。分析には登録が必要です', key ? 'success' : 'warn');
+    }
+
+    function syncBudget(val) {
+      document.getElementById('simBudget').value = val;
+      if (appState.simBets.length) recalcSimulation();
+    }
+
+    // =========================================================================
+    // 4. フェーズ切替・画像入力
+    // =========================================================================
+    function switchPhase(phase) {
+      const memoEl = document.getElementById('memoInput');
+      appState.memos[appState.currentPhase] = memoEl.value;
+      appState.currentPhase = phase;
+
+      [1, 2, 3].forEach(p => {
+        const tab = document.getElementById(`tab-${p}`);
+        tab.className = p === phase
+          ? 'phase-tab py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition flex flex-col items-center justify-center gap-0.5 bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md'
+          : 'phase-tab py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-white';
+      });
+
+      const cfg = PHASE_CONFIG[phase];
+      document.getElementById('phaseBannerText').innerHTML = cfg.banner;
+      document.getElementById('analyzeBtnText').textContent = cfg.btnText;
+      document.getElementById('memoLabel').textContent = cfg.memoLabel;
+      memoEl.placeholder = cfg.memoPlaceholder;
+      memoEl.value = appState.memos[phase] || '';
+      document.getElementById('dropZoneHint').textContent = cfg.hint;
+
+      const lockBox = document.getElementById('lockedSummaryBox');
+      if (phase >= 2 && appState.lockedPhase1Summary) {
+        document.getElementById('lockedPreviewText').textContent = appState.lockedPhase1Summary;
+        lockBox.classList.remove('hidden');
+      } else {
+        lockBox.classList.add('hidden');
+      }
+
+      renderThumbnails();
+
+      if (appState.reports[phase]) {
+        renderStructuredReport(phase, appState.reports[phase]);
+      } else {
+        document.getElementById('resultSection').classList.add('hidden');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function handleFileSelect(event) {
+      await addFiles(event.target.files);
+      event.target.value = '';
+    }
+
+    async function addFiles(fileList) {
+      const phase = appState.currentPhase;
+      const files = [...(fileList || [])].filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+      if (!files.length) return;
+      const remaining = MAX_IMAGES - appState.images[phase].length;
+      if (remaining <= 0) {
+        showToast(`画像は最大${MAX_IMAGES}枚までです`, 'warn');
+        return;
+      }
+      if (files.length > remaining) showToast(`最大${MAX_IMAGES}枚のため、先頭${remaining}枚だけ追加します`, 'warn');
+
+      for (const file of files.slice(0, remaining)) {
+        try {
+          const img = await resizeImage(file);
+          appState.images[phase].push({
+            id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+            name: file.name,
+            ...img
+          });
+        } catch (e) {
+          showToast(`「${file.name}」を読み込めませんでした`, 'error');
+        }
+      }
+      renderThumbnails();
+    }
+
+    // 送信サイズを抑えるため長辺1600pxのJPEGに変換（文字が読める程度の解像度は維持）
+    function resizeImage(file, maxDim = 1600, quality = 0.85) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = reject;
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = reject;
+          img.onload = () => {
+            let { width, height } = img;
+            const scale = Math.min(1, maxDim / Math.max(width, height));
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            resolve({ dataUrl, base64: dataUrl.split(',')[1], mimeType: 'image/jpeg' });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderThumbnails() {
+      const imgs = appState.images[appState.currentPhase];
+      const grid = document.getElementById('thumbnailGrid');
+      document.getElementById('imageCountBadge').textContent = `${imgs.length} / ${MAX_IMAGES}`;
+      document.getElementById('clearImagesBtn').classList.toggle('hidden', imgs.length === 0);
+      grid.innerHTML = imgs.map(img => `
+        <div class="relative aspect-square rounded-xl overflow-hidden border border-slate-700 bg-navy-950">
+          <img src="${img.dataUrl}" alt="${escapeHtml(img.name)}" onclick="previewImage('${img.id}')" class="w-full h-full object-cover cursor-zoom-in">
+          <button type="button" onclick="removeImage('${img.id}')" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 text-white text-xs font-bold flex items-center justify-center active:scale-90">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function removeImage(id) {
+      const phase = appState.currentPhase;
+      appState.images[phase] = appState.images[phase].filter(img => img.id !== id);
+      renderThumbnails();
+    }
+
+    function clearCurrentImages() {
+      appState.images[appState.currentPhase] = [];
+      renderThumbnails();
+      showToast('画像をすべて削除しました', 'info');
+    }
+
+    function previewImage(id) {
+      const img = appState.images[appState.currentPhase].find(i => i.id === id);
+      if (!img) return;
+      document.getElementById('previewModalImg').src = img.dataUrl;
+      openModal('imagePreviewModal');
+    }
+
+    function setupDropZone() {
+      const zone = document.getElementById('dropZone');
+      ['dragenter', 'dragover'].forEach(ev => zone.addEventListener(ev, e => {
+        e.preventDefault();
+        zone.classList.add('border-sky-400', 'bg-navy-900/90');
+      }));
+      ['dragleave', 'drop'].forEach(ev => zone.addEventListener(ev, e => {
+        e.preventDefault();
+        zone.classList.remove('border-sky-400', 'bg-navy-900/90');
+      }));
+      zone.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+      // クリップボードからの画像貼り付けにも対応
+      document.addEventListener('paste', e => {
+        const files = [...(e.clipboardData?.items || [])]
+          .filter(it => it.type.startsWith('image/'))
+          .map(it => it.getAsFile())
+          .filter(Boolean);
+        if (files.length) addFiles(files);
+      });
+    }
+
+    // =========================================================================
+    // 5. AI分析（プロンプト・出力形式・実行）
+    // =========================================================================
+    function getResponseSchema(phase) {
+      const S = { type: 'STRING' };
+      const N = { type: 'NUMBER' };
+      if (phase === 1) {
+        return {
+          type: 'OBJECT',
+          properties: {
+            raceHeader: S,
+            confidenceLevel: { type: 'STRING', enum: ['高', '中', '低'] },
+            provisionalSummary: S,
+            expectedEntry: S,
+            keyPoint: S,
+            scenarios: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: { label: S, prob: N, description: S, combos: S },
+                required: ['label', 'prob', 'description', 'combos']
+              }
+            },
+            boats: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  boatNum: { type: 'INTEGER' }, racerName: S,
+                  overallGrade: S, winGrade: S, placeGrade: S, comment: S
+                },
+                required: ['boatNum', 'racerName', 'overallGrade', 'winGrade', 'placeGrade', 'comment']
+              }
+            },
+            dbCheckMemo: S, venueBiasMemo: S, riskMemo: S, missingInfoMemo: S
+          },
+          required: ['raceHeader', 'confidenceLevel', 'provisionalSummary', 'expectedEntry', 'keyPoint',
+            'scenarios', 'boats', 'dbCheckMemo', 'venueBiasMemo', 'riskMemo', 'missingInfoMemo']
+        };
+      }
+      if (phase === 2) {
+        return {
+          type: 'OBJECT',
+          properties: {
+            raceHeader: S, finalVerdict: S, changeFromPre: S, verdictReason: S,
+            formationPattern: S, totalPoints: { type: 'INTEGER' }, syntheticProb: N, syntheticOdds: S,
+            bets: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  combo: S, prob: N, breakEvenOdds: N,
+                  actualOdds: { type: 'NUMBER', nullable: true }, note: S
+                },
+                required: ['combo', 'prob', 'breakEvenOdds', 'note']
+              }
+            },
+            dbCheckMemo: S, adoptedChanges: S, ignoredNoise: S, prePostShift: S,
+            finalScenarioDesc: S, roleAssignment: S, updatedProbSummary: S, cutBetsReason: S
+          },
+          required: ['raceHeader', 'finalVerdict', 'changeFromPre', 'verdictReason', 'formationPattern',
+            'totalPoints', 'syntheticProb', 'syntheticOdds', 'bets', 'dbCheckMemo', 'adoptedChanges',
+            'ignoredNoise', 'prePostShift', 'finalScenarioDesc', 'roleAssignment', 'updatedProbSummary', 'cutBetsReason']
+        };
+      }
+      return {
+        type: 'OBJECT',
+        properties: {
+          raceHeader: S, resultCombo: S, winningTechnique: S, payout: S,
+          postHitStatus: S, preHitStatus: S, skipValidity: S,
+          tags: { type: 'ARRAY', items: S },
+          scenarioReview: S, narrowingReview: S,
+          nextActionChecklist: { type: 'ARRAY', items: S }
+        },
+        required: ['raceHeader', 'resultCombo', 'winningTechnique', 'payout', 'postHitStatus',
+          'preHitStatus', 'skipValidity', 'tags', 'scenarioReview', 'narrowingReview', 'nextActionChecklist']
+      };
+    }
+
+    function buildPrompt(phase) {
+      const stadium = document.getElementById('stadiumSelect').value || '画像から判定';
+      const raceNum = document.getElementById('raceNumSelect').value || '画像から判定';
+      const budget = document.getElementById('budgetInput').value || '6000';
+      const memo = (appState.memos[phase] || '').trim() || '（なし）';
+      const imgCount = appState.images[phase].length;
+
+      const common = `あなたはボートレース（競艇）の三連単予想を専門とするアナリストです。
+出力はすべて日本語、指定したJSON形式のみで返してください。
+
+【入力情報】
+・開催場：${stadium}
+・レース番号：${raceNum}
+・総予算目安：${budget}円
+・添付画像：${imgCount}枚
+・補足メモ：${memo}
+
+【内蔵調査DB（2026年11月末〜12月基準）】
+${JSON.stringify(REFERENCE_DATA)}
+
+【共通ルール】
+・画像やメモから読み取れない数値は推測で埋めず、「情報なし」と書く。
+・内蔵DBに載っている選手は必ず照合し、新級別のギャップ・賞金ランク（勝負駆け）・F休み/F持ちを評価に反映する。DBに載っていない選手は「DB該当なし」とする。
+・買い目は三連単のみ。表記は「1-2-3」のように1点ずつ半角ハイフンで書く（フォーメーション表記は使わない）。
+・確率（%）は控えめで現実的な値にする。全国の1号艇1着率は約55%が目安。`;
+
+      if (phase === 1) {
+        return `${common}
+
+【フェーズ1：展示前予想】
+出走表・成績画像から全6艇を評価し、展示前の基準シナリオを作ってください。
+・scenarios：本線／対抗／穴など3〜4本。probの合計はおよそ100。combosはそのシナリオで想定する三連単を1〜3点。
+・boats：1〜6号艇すべて。overallGrade・winGrade・placeGradeはS/A/B/Cのいずれか1文字。commentに実績・ST・モーター・DB照合結果を簡潔に。
+・provisionalSummary：暫定買い目を最大6点、「1-2-3, 1-3-2」のように列挙。
+・expectedEntry：想定進入（例「123/456」）。
+・raceHeaderは「場名 レース番号 レース名」の形。`;
+      }
+
+      if (phase === 2) {
+        return `${common}
+
+【フェーズ2：展示後・最終結論】
+フェーズ1のロック内容：${appState.lockedPhase1Summary || '（未実施。今回の画像のみで判断）'}
+
+・フェーズ1を基準とし、変更してよいのは次の4大トリガーがあった場合のみ：
+ ①進入隊形の変化 ②展示タイム・周回・まわり足の明確な差 ③部品交換・チルト変更 ④風・波の急変
+ それ以外の小さな差は「ignoredNoise」に書いて無視する。
+・bets：最大6点。probは推定的中率(%)、breakEvenOddsは100÷prob。画像やメモにオッズがあればactualOddsに入れ、無ければnull。
+・totalPointsはbetsの点数、syntheticProbはbetsのprob合計。syntheticOddsは実オッズがあれば合成オッズ（例「4.2倍」）、無ければ「オッズ未入力」。
+・finalVerdictは「S（勝負）」「A（推奨）」「B（少額）」「C（見送り）」のいずれか。期待値が見込めない、またはトリガミになりやすい場合はCにする。
+・changeFromPreは「維持」「一部変更」「大幅変更」のいずれか。`;
+      }
+
+      return `${common}
+
+【フェーズ3：結果検証】
+フェーズ1のロック内容：${appState.lockedPhase1Summary || '（記録なし）'}
+フェーズ2の最終買い目：${appState.reports[2] ? (appState.reports[2].bets || []).map(b => b.combo).join(', ') + '｜勝負度:' + appState.reports[2].finalVerdict : '（記録なし）'}
+
+・画像やメモから確定着順・決まり手・払戻を読み取る。resultComboは「1-2-3」形式。
+・postHitStatus／preHitStatusは「的中」「不的中」「見送り」のいずれか。
+・skipValidityは見送り判断が妥当だったかを一言で。
+・tagsは「#イン逃げ」「#展示ノイズ」など振り返り用の短いタグを3〜5個。
+・nextActionChecklistは、レース前の時点で確認できたことだけを3〜5項目（結果を知った後の後知恵は書かない）。`;
+    }
+
+    // 旧形式（大文字type/nullable）を標準のJSON Schemaに変換
+    function toJsonSchema(s) {
+      if (Array.isArray(s)) return s.map(toJsonSchema);
+      if (!s || typeof s !== 'object') return s;
+      const out = {};
+      for (const [k, v] of Object.entries(s)) {
+        if (k === 'nullable') continue;
+        if (k === 'type') out.type = String(v).toLowerCase();
+        else if (k === 'properties') out.properties = Object.fromEntries(Object.entries(v).map(([pk, pv]) => [pk, toJsonSchema(pv)]));
+        else out[k] = toJsonSchema(v);
+      }
+      if (s.nullable) out.type = [out.type, 'null'];
+      return out;
+    }
+
+    function parseJsonLoose(text) {
+      try {
+        return JSON.parse(text);
+      } catch (e) {
+        const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+        const start = cleaned.indexOf('{');
+        const end = cleaned.lastIndexOf('}');
+        if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
+        throw new Error('AIの応答をJSONとして読み取れませんでした。もう一度実行してください。');
+      }
+    }
+
+    async function runAnalysis() {
+      const phase = appState.currentPhase;
+      const btn = document.getElementById('analyzeBtn');
+      const loadingCard = document.getElementById('loadingCard');
+      appState.memos[phase] = document.getElementById('memoInput').value;
+
+      if (!appState.apiKey) {
+        showToast('先にGemini APIキーを設定してください', 'warn');
+        openModal('settingsModal');
+        return;
+      }
+      const imgs = appState.images[phase];
+      if (!imgs.length && !appState.memos[phase].trim()) {
+        showToast('画像かテキストを1つ以上入れてください', 'warn');
+        return;
+      }
+      if (phase >= 2 && !appState.lockedPhase1Summary) {
+        showToast('フェーズ1が未実施のため、今回の入力だけで判断します', 'warn');
+      }
+
+      btn.disabled = true;
+      btn.classList.add('opacity-50', 'cursor-not-allowed');
+      document.getElementById('loadingTitle').textContent = PHASE_CONFIG[phase].loadingTitle;
+      loadingCard.classList.remove('hidden');
+      loadingCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+      try {
+        const parts = [
+          { text: buildPrompt(phase) },
+          ...imgs.map(img => ({ inline_data: { mime_type: img.mimeType, data: img.base64 } }))
+        ];
+        const legacySchema = getResponseSchema(phase);
+        const jsonSchema = toJsonSchema(legacySchema);
+        // Gemini APIの書き方の違いに備え、新しい形式から順に試す
+        const variants = [
+          { name: 'responseFormat', gen: { responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: jsonSchema } } } },
+          { name: 'responseJsonSchema', gen: { responseMimeType: 'application/json', responseJsonSchema: jsonSchema } },
+          { name: 'responseSchema', gen: { responseMimeType: 'application/json', responseSchema: legacySchema } },
+          { name: 'promptOnly', gen: null }
+        ];
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${appState.model}:generateContent?key=${encodeURIComponent(appState.apiKey)}`;
+        let data = null;
+        let lastErr = null;
+        for (const v of variants) {
+          const vParts = v.gen ? parts : [
+            { text: parts[0].text + '\n\n【出力JSONの形式（このキー構成で、JSONだけを返す）】\n' + JSON.stringify(jsonSchema) },
+            ...parts.slice(1)
+          ];
+          const payload = { contents: [{ role: 'user', parts: vParts }] };
+          if (v.gen) payload.generationConfig = v.gen;
+          try {
+            data = await fetchWithRetry(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            break;
+          } catch (e) {
+            lastErr = e;
+            // APIキー・利用上限・モデル名の問題は書き方を変えても直らないので即終了
+            if (/API key|API_KEY|PERMISSION|quota|RESOURCE_EXHAUSTED|is not found|not supported for generateContent|タイムアウト/i.test(e.message)) throw e;
+            console.warn(`形式 ${v.name} で失敗:`, e.message);
+          }
+        }
+        if (!data) throw lastErr || new Error('APIリクエストに失敗しました');
+
+        const rawText = (data?.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('');
+        if (!rawText) throw new Error('AIからの応答が空でした。画像の鮮明度やAPIキーを確認してください。');
+
+        const parsed = parseJsonLoose(rawText);
+        appState.reports[phase] = parsed;
+
+        // フェーズ1ならロック保存
+        if (phase === 1) {
+          appState.lockedPhase1Summary = `${parsed.raceHeader}｜確度:${parsed.confidenceLevel}｜暫定:${parsed.provisionalSummary}｜進入:${parsed.expectedEntry}`;
+          const lockBadge = document.getElementById('lockStatusBadge');
+          lockBadge.className = 'px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1 font-bold';
+          lockBadge.innerHTML = '<span>🔒 展示前ロック済</span>';
+        }
+
+        renderStructuredReport(phase, parsed);
+        showToast(`フェーズ${phase}の分析が完了しました`, 'success');
+
+      } catch (err) {
+        console.error(err);
+        showToast(`エラー: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-50', 'cursor-not-allowed');
+        loadingCard.classList.add('hidden');
+      }
+    }
+
+    async function fetchWithRetry(url, options, maxRetries = 3) {
+      let delay = 1000;
+      for (let i = 0; i < maxRetries; i++) {
+        const res = await fetch(url, options);
+        if (res.ok) return await res.json();
+        if (res.status === 429 || res.status >= 500) {
+          await new Promise(r => setTimeout(r, delay));
+          delay *= 2;
+          continue;
+        }
+        const errBody = await res.json().catch(() => ({}));
+        const errMsg = errBody?.error?.message || `HTTP ${res.status}`;
+        // 新規ユーザー向けのモデル廃止エラーが出た場合、自動的に gemini-3.8-flash に切り替えて再試行
+        if (errMsg.includes('no longer available to new users') && !url.includes('gemini-3.8-flash')) {
+          appState.model = 'gemini-3.8-flash';
+          localStorage.setItem('br_gemini_model', 'gemini-3.8-flash');
+          updateSettingsUI();
+          const fallbackUrl = url.replace(/models\/[^:]+:/, 'models/gemini-3.8-flash:');
+          const retryRes = await fetch(fallbackUrl, options);
+          if (retryRes.ok) return await retryRes.json();
+        }
+        throw new Error(errMsg);
+      }
+      throw new Error('APIリクエストがタイムアウトまたは制限に達しました。少し待って再試行してください。');
+    }
+
+    // =========================================================================
+    // 6. 構造化HTMLレポートレンダリング（カード・テーブル・枠番バッジ）
+    // =========================================================================
+    function formatComboBadges(text) {
+      if (!text) return '';
+      // "1-2-3" や "1-23-234" などの買い目表記を枠番カラーバッジ化
+      return escapeHtml(text).replace(/\b([1-6](?:-[1-6]{1,4}){2})\b/g, (match) => {
+        const parts = match.split('-');
+        return `<span class="inline-flex items-center gap-0.5 font-mono font-extrabold bg-navy-950/90 px-1.5 py-0.5 rounded-md border border-slate-700">${
+          parts.map(grp => grp.split('').map(n => `<span class="inline-flex items-center justify-center w-4 h-4 text-[10px] rounded boat-badge-${n}">${n}</span>`).join('')
+        ).join('<span class="text-slate-500 text-[10px] mx-0.5">-</span>')
+        }</span>`;
+      });
+    }
+
+    function gradeBadge(grade) {
+      const g = (grade || '').toUpperCase();
+      if (g.includes('S')) return '<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40 font-extrabold text-[11px]">S</span>';
+      if (g.includes('A')) return '<span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/40 font-extrabold text-[11px]">A</span>';
+      if (g.includes('B')) return '<span class="px-1.5 py-0.5 rounded bg-slate-700 text-slate-200 font-bold text-[11px]">B</span>';
+      return '<span class="px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-500/30 font-bold text-[11px]">C</span>';
+    }
+
+    function renderStructuredReport(phase, data) {
+      const resultSection = document.getElementById('resultSection');
+      const container = document.getElementById('reportContainer');
+      const phaseBadge = document.getElementById('reportPhaseBadge');
+      const titleEl = document.getElementById('reportTitle');
+      const nextAction = document.getElementById('nextPhaseAction');
+      const simSection = document.getElementById('simulatorSection');
+
+      resultSection.classList.remove('hidden');
+      simSection.classList.add('hidden');
+      nextAction.innerHTML = '';
+
+      if (phase === 1) {
+        phaseBadge.textContent = 'PHASE 1｜展示前ロック';
+        phaseBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-sky-500 text-white';
+        titleEl.textContent = data.raceHeader || '展示前分析レポート';
+
+        const confColor = data.confidenceLevel === '高' ? 'text-emerald-400' : (data.confidenceLevel === '中' ? 'text-amber-300' : 'text-rose-400');
+
+        container.innerHTML = `
+          <!-- 展示前サマリーカード -->
+          <div class="rounded-xl bg-navy-950/90 border border-sky-500/30 p-3.5 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-sky-300">📌 展示前サマリー（基準ロック）</span>
+              <span class="text-xs font-extrabold ${confColor}">展開確度：【${escapeHtml(data.confidenceLevel)}】</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1">
+              <div class="bg-navy-900/90 p-2 rounded-lg border border-slate-800">
+                <span class="text-slate-400 block text-[10px]">暫定買い目（最大6点）</span>
+                <div class="mt-0.5 font-bold text-white">${formatComboBadges(data.provisionalSummary)}</div>
+              </div>
+              <div class="bg-navy-900/90 p-2 rounded-lg border border-slate-800">
+                <span class="text-slate-400 block text-[10px]">想定進入コース</span>
+                <div class="mt-0.5 font-mono font-bold text-sky-200">${escapeHtml(data.expectedEntry)}</div>
+              </div>
+            </div>
+            <div class="text-xs text-slate-200 bg-sky-950/40 px-2.5 py-1.5 rounded-lg border border-sky-500/20">
+              <strong class="text-sky-300">本線の鍵：</strong>${escapeHtml(data.keyPoint)}
+            </div>
+          </div>
+
+          <!-- 1. 展開シナリオテーブル -->
+          <div class="space-y-1.5">
+            <h4 class="font-extrabold text-sky-300 text-xs sm:text-sm">1. 展開シナリオと発生確率</h4>
+            <div class="table-wrap rounded-xl border border-slate-700/80">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-navy-950 text-slate-400 border-b border-slate-700">
+                    <th class="py-2 px-2.5 w-16">区分</th>
+                    <th class="py-2 px-2 text-center w-14">確率</th>
+                    <th class="py-2 px-2">1マーク攻防・決まり手予測</th>
+                    <th class="py-2 px-2.5 w-28">1-2-3着候補</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800 bg-navy-900/50">
+                  ${(data.scenarios || []).map(sc => `
+                    <tr>
+                      <td class="py-2 px-2.5 font-bold text-white whitespace-nowrap">${escapeHtml(sc.label)}</td>
+                      <td class="py-2 px-2 text-center font-mono font-extrabold text-sky-300">${sc.prob}%</td>
+                      <td class="py-2 px-2 text-slate-200">${escapeHtml(sc.description)}</td>
+                      <td class="py-2 px-2.5 whitespace-nowrap">${formatComboBadges(sc.combos)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 2. 全6艇 個別評価 -->
+          <div class="space-y-1.5">
+            <h4 class="font-extrabold text-sky-300 text-xs sm:text-sm">2. 全6艇 個別評価＆調査DB照合</h4>
+            <div class="table-wrap rounded-xl border border-slate-700/80">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-navy-950 text-slate-400 border-b border-slate-700">
+                    <th class="py-2 px-2 text-center w-10">枠</th>
+                    <th class="py-2 px-2 whitespace-nowrap">選手名（級別）</th>
+                    <th class="py-2 px-1.5 text-center">総合</th>
+                    <th class="py-2 px-1.5 text-center">1着</th>
+                    <th class="py-2 px-1.5 text-center">2･3着</th>
+                    <th class="py-2 px-2.5 min-w-[210px]">寸評（実績・ST・モーター・DB照合）</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800 bg-navy-900/50">
+                  ${(data.boats || []).map(b => `
+                    <tr>
+                      <td class="py-2 px-2 text-center">
+                        <span class="inline-flex items-center justify-center w-6 h-6 rounded-md font-mono font-extrabold text-xs boat-badge-${b.boatNum}">${b.boatNum}</span>
+                      </td>
+                      <td class="py-2 px-2 font-bold text-white whitespace-nowrap">${escapeHtml(b.racerName)}</td>
+                      <td class="py-2 px-1.5 text-center">${gradeBadge(b.overallGrade)}</td>
+                      <td class="py-2 px-1.5 text-center">${gradeBadge(b.winGrade)}</td>
+                      <td class="py-2 px-1.5 text-center">${gradeBadge(b.placeGrade)}</td>
+                      <td class="py-2 px-2.5 text-slate-200 leading-snug">${escapeHtml(b.comment)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 3. 環境リスク・調査データ照合メモ -->
+          <div class="rounded-xl bg-navy-950/70 border border-slate-800 p-3 space-y-2 text-xs">
+            <h4 class="font-extrabold text-sky-300">3. 環境リスク・調査データ照合メモ</h4>
+            <ul class="space-y-1.5 text-slate-200">
+              <li><span class="text-emerald-400 font-bold">■ 調査ドキュメント照合：</span>${escapeHtml(data.dbCheckMemo)}</li>
+              <li><span class="text-sky-400 font-bold">■ 水面・番組バイアス：</span>${escapeHtml(data.venueBiasMemo)}</li>
+              <li><span class="text-amber-400 font-bold">■ 取りこぼし・見送り懸念：</span>${escapeHtml(data.riskMemo)}</li>
+              <li><span class="text-slate-400 font-bold">■ 情報なしの項目：</span>${escapeHtml(data.missingInfoMemo)}</li>
+            </ul>
+          </div>
+        `;
+
+        nextAction.innerHTML = `
+          <button onclick="switchPhase(2)" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-extrabold shadow-lg flex items-center justify-center gap-2 transition">
+            <span>👉 展示情報・オッズを入力してフェーズ2へ進む</span>
+          </button>
+        `;
+
+      } else if (phase === 2) {
+        phaseBadge.textContent = 'PHASE 2｜最終結論';
+        phaseBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-emerald-500 text-navy-950';
+        titleEl.textContent = `${data.raceHeader || ''} 最終買い目結論`;
+
+        const isSkip = (data.finalVerdict || '').includes('C') || (data.finalVerdict || '').includes('見送り');
+        const verdictStyle = isSkip
+          ? 'bg-rose-950/90 border-rose-500 text-rose-200'
+          : 'bg-emerald-950/80 border-emerald-400 text-emerald-100';
+
+        container.innerHTML = `
+          <!-- 最終結論バナー -->
+          <div class="rounded-xl border-2 p-3.5 space-y-2 ${verdictStyle}">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-sm sm:text-base font-black tracking-tight">🎯 最終勝負度：【${escapeHtml(data.finalVerdict)}】</span>
+              <span class="px-2 py-0.5 rounded bg-black/40 text-[11px] font-bold">展示前比：${escapeHtml(data.changeFromPre)}</span>
+            </div>
+            <p class="text-xs font-medium leading-relaxed">${escapeHtml(data.verdictReason)}</p>
+            <div class="flex flex-wrap gap-2 pt-1 text-[11px] font-mono">
+              <span class="px-2 py-1 rounded bg-black/30">構築：${escapeHtml(data.formationPattern)}（計${data.totalPoints}点）</span>
+              <span class="px-2 py-1 rounded bg-black/30">合成的中率：<strong>${data.syntheticProb}%</strong></span>
+              <span class="px-2 py-1 rounded bg-black/30">合成オッズ：<strong>${escapeHtml(data.syntheticOdds)}</strong></span>
+            </div>
+          </div>
+
+          <!-- 1. 最終購入推奨買い目リスト -->
+          <div class="space-y-1.5">
+            <h4 class="font-extrabold text-emerald-300 text-xs sm:text-sm">1. 【最終購入推奨】厳選買い目リスト（最大6点）</h4>
+            <div class="table-wrap rounded-xl border border-slate-700/80">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-navy-950 text-slate-400 border-b border-slate-700">
+                    <th class="py-2 px-2.5">買い目</th>
+                    <th class="py-2 px-2 text-right">推定的中率</th>
+                    <th class="py-2 px-2 text-right">損益分岐</th>
+                    <th class="py-2 px-2 text-right">実オッズ</th>
+                    <th class="py-2 px-2 text-right">期待値</th>
+                    <th class="py-2 px-2.5">展開根拠</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800 bg-navy-900/50 font-mono">
+                  ${(data.bets || []).slice(0, 6).map(bet => {
+                    const hasOdds = bet.actualOdds !== null && bet.actualOdds !== undefined && bet.actualOdds > 0;
+                    const evVal = hasOdds ? ((bet.prob / 100) * bet.actualOdds).toFixed(2) : '-';
+                    const evColor = hasOdds ? (parseFloat(evVal) >= 1.15 ? 'text-emerald-400 font-extrabold' : (parseFloat(evVal) >= 1.0 ? 'text-sky-300 font-bold' : 'text-rose-400')) : 'text-slate-400';
+                    return `
+                      <tr>
+                        <td class="py-2 px-2.5 whitespace-nowrap">${formatComboBadges(bet.combo)}</td>
+                        <td class="py-2 px-2 text-right text-white font-bold">${bet.prob}%</td>
+                        <td class="py-2 px-2 text-right text-amber-300">${Number(bet.breakEvenOdds).toFixed(1)}倍</td>
+                        <td class="py-2 px-2 text-right text-slate-200">${hasOdds ? Number(bet.actualOdds).toFixed(1) + '倍' : '-'}</td>
+                        <td class="py-2 px-2 text-right ${evColor}">${evVal}</td>
+                        <td class="py-2 px-2.5 font-sans text-slate-300">${escapeHtml(bet.note)}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- 2. 展示検証＆調査データ照合 -->
+          <div class="rounded-xl bg-navy-950/70 border border-slate-800 p-3 space-y-1.5 text-xs">
+            <h4 class="font-extrabold text-sky-300">2. 展示情報の検証・調査データ照合</h4>
+            <p><span class="text-emerald-400 font-bold">■ 調査DB照合反映：</span>${escapeHtml(data.dbCheckMemo)}</p>
+            <p><span class="text-sky-400 font-bold">■ 採用した重要変化：</span>${escapeHtml(data.adoptedChanges)}</p>
+            <p><span class="text-slate-400 font-bold">■ 無視した展示ノイズ：</span>${escapeHtml(data.ignoredNoise)}</p>
+            <p><span class="text-amber-300 font-bold">■ 展示前後の変化：</span>${escapeHtml(data.prePostShift)}</p>
+          </div>
+
+          <!-- 3 & 4. 最終展開＆削った買い目 -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div class="rounded-xl bg-navy-950/70 border border-slate-800 p-3 space-y-1.5">
+              <h4 class="font-extrabold text-sky-300">3. 最終展開＆役割分担</h4>
+              <p class="text-slate-200">${escapeHtml(data.finalScenarioDesc)}</p>
+              <p class="text-sky-200 font-bold">${escapeHtml(data.roleAssignment)}</p>
+              <p class="text-[11px] text-slate-400">${escapeHtml(data.updatedProbSummary)}</p>
+            </div>
+            <div class="rounded-xl bg-navy-950/70 border border-slate-800 p-3 space-y-1.5">
+              <h4 class="font-extrabold text-rose-300">4. 6点に絞るため削った目と理由</h4>
+              <p class="text-slate-200 leading-relaxed">${escapeHtml(data.cutBetsReason)}</p>
+            </div>
+          </div>
+        `;
+
+        // 資金配分シミュレーターを起動
+        initSimulatorFromBets((data.bets || []).slice(0, 6));
+        simSection.classList.remove('hidden');
+
+        nextAction.innerHTML = `
+          <button onclick="switchPhase(3)" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-extrabold shadow-lg flex items-center justify-center gap-2 transition">
+            <span>🏁 レース確定後：フェーズ3（結果検証）へ進む</span>
+          </button>
+        `;
+
+      } else if (phase === 3) {
+        phaseBadge.textContent = 'PHASE 3｜結果検証';
+        phaseBadge.className = 'px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-500 text-white';
+        titleEl.textContent = `${data.raceHeader || ''} レース結果レビュー`;
+
+        const isHit = (data.postHitStatus || '').includes('的中') && !(data.postHitStatus || '').includes('不的中');
+
+        container.innerHTML = `
+          <div class="rounded-xl border ${isHit ? 'bg-emerald-950/70 border-emerald-400' : 'bg-navy-950/90 border-indigo-400/40'} p-3.5 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xs text-slate-400">確定結果：</span>
+                ${formatComboBadges(data.resultCombo)}
+                <span class="px-2 py-0.5 rounded bg-navy-800 text-xs font-bold text-sky-300">${escapeHtml(data.winningTechnique)}</span>
+              </div>
+              <span class="font-mono text-sm sm:text-base font-black text-amber-300">${escapeHtml(data.payout)}</span>
+            </div>
+            <div class="flex flex-wrap gap-2 text-xs pt-1">
+              <span class="px-2.5 py-1 rounded-lg bg-black/40 font-bold">展示後判定：【${escapeHtml(data.postHitStatus)}】</span>
+              <span class="px-2.5 py-1 rounded-lg bg-black/40 text-slate-300">展示前判定：【${escapeHtml(data.preHitStatus)}】</span>
+              <span class="px-2.5 py-1 rounded-lg bg-black/40 text-slate-300">見送り妥当性：${escapeHtml(data.skipValidity)}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              ${(data.tags || []).map(tag => `<span class="px-2 py-0.5 rounded-md bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 font-mono text-[11px] font-bold">${escapeHtml(tag)}</span>`).join('')}
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-navy-950/70 border border-slate-800 p-3.5 space-y-2 text-xs">
+            <h4 class="font-extrabold text-sky-300">1. レビュー（展開と6点絞り込みの答え合わせ）</h4>
+            <p><strong class="text-slate-200">■ 展開・1着候補の妥当性：</strong>${escapeHtml(data.scenarioReview)}</p>
+            <p><strong class="text-slate-200">■ 6点絞り込みの検証：</strong>${escapeHtml(data.narrowingReview)}</p>
+          </div>
+
+          <div class="rounded-xl bg-navy-950/70 border border-emerald-500/30 p-3.5 space-y-2 text-xs">
+            <h4 class="font-extrabold text-emerald-400">2. 次回への具体的改善チェック項目（後知恵排除）</h4>
+            <ul class="list-disc list-inside space-y-1 text-slate-200">
+              ${(data.nextActionChecklist || []).map(item => `<li>${escapeHtml(item)}</li>`).join('')}
+            </ul>
+          </div>
+        `;
+      }
+    }
+
+    // =========================================================================
+    // 7. 資金配分シミュレーター（均等・払戻均等・期待値傾斜＆トリガミ警告）
+    // =========================================================================
+    function initSimulatorFromBets(bets) {
+      appState.simBets = bets.map(b => ({
+        combo: b.combo,
+        prob: Number(b.prob) || 10,
+        odds: (b.actualOdds && b.actualOdds > 0) ? Number(b.actualOdds) : Number(b.breakEvenOdds) || 10.0
+      }));
+      document.getElementById('simBudget').value = document.getElementById('budgetInput').value || 6000;
+      recalcSimulation();
+    }
+
+    function setSimBudget(val) {
+      document.getElementById('simBudget').value = val;
+      document.getElementById('budgetInput').value = val;
+      recalcSimulation();
+    }
+
+    function setAllocMode(mode) {
+      appState.allocMode = mode;
+      ['equal', 'even_payout', 'ev_tilt'].forEach(m => {
+        const btn = document.getElementById(`mode-${m}`);
+        if (m === mode) {
+          btn.className = 'alloc-btn py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white';
+        } else {
+          btn.className = 'alloc-btn py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white';
+        }
+      });
+      recalcSimulation();
+    }
+
+    function updateSimOdds(index, val) {
+      const num = parseFloat(val);
+      if (!isNaN(num) && num > 0) {
+        appState.simBets[index].odds = num;
+        recalcSimulation();
+      }
+    }
+
+    function recalcSimulation() {
+      const bets = appState.simBets;
+      if (!bets.length) return;
+
+      const totalBudget = Math.max(100, Math.floor((Number(document.getElementById('simBudget').value) || 6000) / 100) * 100);
+      const units = Math.floor(totalBudget / 100); // 100円単位の総口数
+
+      // 合成オッズ計算: 1 / Σ(1 / odds)
+      const invSum = bets.reduce((acc, b) => acc + (1 / b.odds), 0);
+      const synthOdds = invSum > 0 ? (1 / invSum) : 0;
+      document.getElementById('synthOddsBadge').innerHTML = `合成オッズ: <span class="font-bold ${synthOdds <= bets.length ? 'text-rose-400' : 'text-amber-300'}">${synthOdds.toFixed(2)}倍</span>`;
+
+      // 重み計算
+      let weights = [];
+      if (appState.allocMode === 'equal') {
+        weights = bets.map(() => 1);
+      } else if (appState.allocMode === 'even_payout') {
+        weights = bets.map(b => 1 / b.odds);
+      } else {
+        // 期待値傾斜: (prob * odds)^1.5
+        weights = bets.map(b => Math.pow(Math.max(0.1, (b.prob / 100) * b.odds), 1.5));
+      }
+
+      const weightSum = weights.reduce((a, b) => a + b, 0);
+      let allocUnits = weights.map(w => Math.max(1, Math.round((w / weightSum) * units)));
+
+      // 合計口数をtotalBudgetに合わせる微調整
+      let diff = units - allocUnits.reduce((a, b) => a + b, 0);
+      while (diff !== 0 && units >= bets.length) {
+        if (diff > 0) {
+          // 最も期待値が高い目に+1口
+          let bestIdx = 0;
+          bets.forEach((b, i) => { if ((b.prob * b.odds) > (bets[bestIdx].prob * bets[bestIdx].odds)) bestIdx = i; });
+          allocUnits[bestIdx]++;
+          diff--;
+        } else {
+          // 2口以上ある中で最も期待値が低い目から-1口
+          let worstIdx = -1;
+          bets.forEach((b, i) => {
+            if (allocUnits[i] > 1) {
+              if (worstIdx === -1 || (b.prob * b.odds) < (bets[worstIdx].prob * bets[worstIdx].odds)) worstIdx = i;
+            }
+          });
+          if (worstIdx === -1) break;
+          allocUnits[worstIdx]--;
+          diff++;
+        }
+      }
+
+      const actualTotalSpend = allocUnits.reduce((a, b) => a + b, 0) * 100;
+      let hasTorigami = false;
+
+      const tbody = document.getElementById('simTableBody');
+      tbody.innerHTML = bets.map((b, idx) => {
+        const stake = allocUnits[idx] * 100;
+        const payout = Math.round(stake * b.odds);
+        const ev = ((b.prob / 100) * b.odds).toFixed(2);
+        const isTorigami = payout < actualTotalSpend;
+        if (isTorigami) hasTorigami = true;
+
+        return `
+          <tr>
+            <td class="py-2 px-2.5 whitespace-nowrap">${formatComboBadges(b.combo)}</td>
+            <td class="py-2 px-2 text-right text-slate-300">${b.prob}%</td>
+            <td class="py-2 px-2 text-right">
+              <input type="number" step="0.1" min="1.0" value="${b.odds.toFixed(1)}" onchange="updateSimOdds(${idx}, this.value)"
+                class="w-16 text-right rounded bg-navy-950 border border-slate-700 px-1.5 py-0.5 text-amber-300 font-bold focus:outline-none focus:border-sky-400">
+            </td>
+            <td class="py-2 px-2 text-right ${Number(ev) >= 1.15 ? 'text-emerald-400 font-bold' : 'text-slate-300'}">${ev}</td>
+            <td class="py-2 px-2 text-right font-bold text-white">${stake.toLocaleString()}円</td>
+            <td class="py-2 px-2.5 text-right font-bold ${isTorigami ? 'text-rose-400' : 'text-emerald-300'}">
+              ${payout.toLocaleString()}円
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const warnEl = document.getElementById('torigamiWarning');
+      if (hasTorigami || synthOdds <= bets.length) {
+        warnEl.classList.remove('hidden');
+        document.getElementById('torigamiText').textContent = `トリガミ警告：総投資 ${actualTotalSpend.toLocaleString()}円 に対し、払戻が下回る目があります（合成オッズ ${synthOdds.toFixed(2)}倍）。点数削減または見送りを検討してください。`;
+      } else {
+        warnEl.classList.add('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 8. 調査データモーダル描画・コピー・HTMLダウンロード・リセット
+    // =========================================================================
+    function renderRefModalContent(keyword = '') {
+      const body = document.getElementById('refModalBody');
+      const kw = keyword.trim().toLowerCase();
+
+      const matchFilter = (str) => !kw || str.toLowerCase().includes(kw);
+
+      let html = '';
+
+      // 1. 新級別
+      html += `<div class="space-y-2"><h4 class="font-extrabold text-sky-300 border-b border-slate-700 pb-1">${REFERENCE_DATA.newGrade2027H1.title}</h4>`;
+      REFERENCE_DATA.newGrade2027H1.categories.forEach(cat => {
+        const filtered = cat.items.filter(matchFilter);
+        if (filtered.length) {
+          html += `
+            <div class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800 space-y-1">
+              <div class="font-bold text-${cat.badgeColor}-400 text-[11px]">${cat.label}</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${filtered.map(item => `<span class="px-2 py-0.5 rounded bg-navy-900 border border-slate-700 text-slate-200 text-[11px]">${escapeHtml(item)}</span>`).join('')}
+              </div>
+            </div>
+          `;
+        }
+      });
+      html += `</div>`;
+
+      // 2. 賞金ランク
+      const top40 = REFERENCE_DATA.prizeRanking2026.overallTop40.filter(matchFilter);
+      const ladies16 = REFERENCE_DATA.prizeRanking2026.ladiesTop16.filter(matchFilter);
+      if (top40.length || ladies16.length) {
+        html += `<div class="space-y-2"><h4 class="font-extrabold text-amber-300 border-b border-slate-700 pb-1">${REFERENCE_DATA.prizeRanking2026.title}</h4>`;
+        if (top40.length) {
+          html += `<div class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800"><div class="font-bold text-amber-400 mb-1 text-[11px]">全体トップ40</div><div class="flex flex-wrap gap-1">${top40.map(i => `<span class="px-1.5 py-0.5 rounded bg-navy-900 text-slate-200 text-[11px]">${escapeHtml(i)}</span>`).join('')}</div></div>`;
+        }
+        if (ladies16.length) {
+          html += `<div class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800"><div class="font-bold text-pink-400 mb-1 text-[11px]">女子トップ16（QCボーダー付近注目）</div><div class="flex flex-wrap gap-1">${ladies16.map(i => `<span class="px-1.5 py-0.5 rounded bg-navy-900 text-slate-200 text-[11px]">${escapeHtml(i)}</span>`).join('')}</div></div>`;
+        }
+        html += `</div>`;
+      }
+
+      // 3. F休み
+      const fMain = REFERENCE_DATA.fLeaveWatchlist.decMain.filter(matchFilter);
+      const fOther = REFERENCE_DATA.fLeaveWatchlist.decOthers.filter(matchFilter);
+      const fRet = REFERENCE_DATA.fLeaveWatchlist.novDecReturn.filter(matchFilter);
+      if (fMain.length || fOther.length || fRet.length) {
+        html += `<div class="space-y-2"><h4 class="font-extrabold text-rose-400 border-b border-slate-700 pb-1">${REFERENCE_DATA.fLeaveWatchlist.title}</h4>`;
+        if (fMain.length) html += `<div class="bg-navy-950/80 rounded-xl p-2.5 border border-rose-500/20"><div class="font-bold text-rose-300 mb-1 text-[11px]">12月入り後F休み開始（主力）</div><div class="flex flex-wrap gap-1">${fMain.map(i => `<span class="px-1.5 py-0.5 rounded bg-rose-950/50 text-rose-200 text-[11px]">${escapeHtml(i)}</span>`).join('')}</div></div>`;
+        if (fOther.length) html += `<div class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800"><div class="font-bold text-slate-300 mb-1 text-[11px]">12月入り後F休み開始（その他）</div><div class="flex flex-wrap gap-1">${fOther.map(i => `<span class="px-1.5 py-0.5 rounded bg-navy-900 text-slate-300 text-[11px]">${escapeHtml(i)}</span>`).join('')}</div></div>`;
+        if (fRet.length) html += `<div class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800"><div class="font-bold text-amber-300 mb-1 text-[11px]">11月下旬〜12月F休み・復帰初戦警戒</div><div class="flex flex-wrap gap-1">${fRet.map(i => `<span class="px-1.5 py-0.5 rounded bg-navy-900 text-slate-300 text-[11px]">${escapeHtml(i)}</span>`).join('')}</div></div>`;
+        html += `</div>`;
+      }
+
+      // 4. 水面バイアス
+      const vItems = REFERENCE_DATA.venueBias.items.filter(matchFilter);
+      if (vItems.length) {
+        html += `<div class="space-y-2"><h4 class="font-extrabold text-emerald-400 border-b border-slate-700 pb-1">${REFERENCE_DATA.venueBias.title}</h4>
+          <ul class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800 list-disc list-inside space-y-1 text-slate-200">${vItems.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul></div>`;
+      }
+
+      body.innerHTML = html || '<p class="text-center text-slate-400 py-6">該当する選手・データが見つかりません</p>';
+    }
+
+    function filterRefData(val) {
+      renderRefModalContent(val);
+    }
+
+    function copyReportText() {
+      const container = document.getElementById('reportContainer');
+      const text = container.innerText;
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('分析レポートをクリップボードにコピーしました', 'success');
+      } catch (e) {
+        showToast('コピーに失敗しました', 'error');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function downloadSelfHtml() {
+      try {
+        const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `boatrace_pro_analyst_${new Date().toISOString().slice(0, 10)}.html`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('アプリHTMLファイルをダウンロードしました', 'success');
+      } catch (e) {
+        showToast('HTML保存に失敗しました', 'error');
+      }
+    }
+
+    function resetAllRaceData() {
+      appState.images = { 1: [], 2: [], 3: [] };
+      appState.memos = { 1: '', 2: '', 3: '' };
+      appState.reports = { 1: null, 2: null, 3: null };
+      appState.lockedPhase1Summary = null;
+      appState.simBets = [];
+
+      document.getElementById('stadiumSelect').value = '';
+      document.getElementById('raceNumSelect').value = '';
+      document.getElementById('memoInput').value = '';
+
+      const lockBadge = document.getElementById('lockStatusBadge');
+      lockBadge.className = 'px-2 py-0.5 rounded-md bg-slate-800 text-slate-400 flex items-center gap-1';
+      lockBadge.innerHTML = '<span>🔓 展示前未ロック</span>';
+
+      closeModal('resetModal');
+      switchPhase(1);
+      showToast('新規レース用にリセットしました', 'info');
+    }
+
+    function init() {
+      updateSettingsUI();
+      setupDropZone();
+      switchPhase(1);
+    }
+    document.addEventListener('DOMContentLoaded', init);
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+</body>
+</html>
