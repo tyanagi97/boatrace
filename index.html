@@ -101,6 +101,9 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
           <span class="hidden sm:inline">調査DB</span>
         </button>
+        <button onclick="openModal('statsModal')" title="投票履歴・回収率" class="p-2 rounded-xl bg-navy-800 hover:bg-navy-700 active:scale-95 text-emerald-300 border border-emerald-500/25 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        </button>
         <button onclick="openModal('promptModal')" title="予想プロンプト編集" class="p-2 rounded-xl bg-navy-800 hover:bg-navy-700 active:scale-95 text-amber-300 border border-amber-500/25 transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
         </button>
@@ -108,7 +111,7 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
           <span id="apiStatusDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
         </button>
-        <button onclick="downloadSelfHtml()" title="このアプリ(HTML)を保存" class="p-2 rounded-xl bg-navy-800 hover:bg-navy-700 active:scale-95 text-emerald-300 border border-emerald-500/25 transition">
+        <button onclick="downloadSelfHtml()" title="このアプリ(HTML)を保存" class="hidden sm:inline-flex p-2 rounded-xl bg-navy-800 hover:bg-navy-700 active:scale-95 text-emerald-300 border border-emerald-500/25 transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
         </button>
         <button onclick="openModal('resetModal')" title="新規レースリセット" class="p-2 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 active:scale-95 text-rose-300 border border-rose-500/30 transition">
@@ -498,6 +501,29 @@
     </div>
   </div>
 
+  <!-- 6. 投票履歴・回収率モーダル -->
+  <div id="statsModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-card w-full max-w-lg max-h-[90vh] rounded-2xl flex flex-col border border-emerald-500/30 shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-700 shrink-0">
+        <h3 class="text-sm sm:text-base font-extrabold text-emerald-300">📊 投票履歴・回収率</h3>
+        <button onclick="closeModal('statsModal')" class="text-slate-400 hover:text-white p-1.5 text-lg">✕</button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-3 text-xs">
+        <div class="grid grid-cols-3 gap-1 bg-navy-950 p-1 rounded-xl border border-slate-700">
+          <button onclick="setStatsRange('today')" id="range-today">今日</button>
+          <button onclick="setStatsRange('month')" id="range-month">今月</button>
+          <button onclick="setStatsRange('all')" id="range-all">全期間</button>
+        </div>
+        <div id="statsSummary" class="space-y-2"></div>
+        <div class="flex items-center justify-between pt-1">
+          <h4 class="font-extrabold text-slate-200">レース別の記録</h4>
+          <button onclick="copyHistoryTsv()" class="px-2.5 py-1 rounded-lg bg-navy-800 text-sky-300 text-[11px] font-bold border border-sky-500/30">Excel用にコピー</button>
+        </div>
+        <div id="statsList" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- 4. 画像拡大プレビューモーダル -->
   <div id="imagePreviewModal" onclick="closeModal('imagePreviewModal')" class="fixed inset-0 z-50 hidden bg-black/90 flex items-center justify-center p-3">
     <img id="previewModalImg" src="" alt="拡大プレビュー" class="max-w-full max-h-[90vh] rounded-xl shadow-2xl object-contain">
@@ -749,7 +775,9 @@
       simBets: [],
       allocMode: 'equal',
       maxPoints: loadMaxPoints(),
-      prompts: loadPrompts()
+      prompts: loadPrompts(),
+      simStakes: [],
+      currentRaceId: null
     };
 
     const MAX_IMAGES = 6;
@@ -804,6 +832,7 @@
       const el = document.getElementById(id);
       if (!el) return;
       if (id === 'settingsModal') updateSettingsUI();
+      if (id === 'statsModal') renderStats();
       if (id === 'promptModal') fillPromptForm({ maxPoints: appState.maxPoints, prompts: appState.prompts });
       if (id === 'refModal') renderRefModalContent(document.getElementById('refSearchInput').value || '');
       el.classList.remove('hidden');
@@ -1240,7 +1269,9 @@ ${fill(pr.p3)}`;
           lockBadge.innerHTML = '<span>🔒 展示前ロック済</span>';
         }
 
+        if (phase === 1 && !appState.currentRaceId) appState.currentRaceId = `r${Date.now()}`;
         renderStructuredReport(phase, parsed);
+        if (phase === 3) appendRecordBox(saveRaceRecord(parsed));
         showToast(`フェーズ${phase}の分析が完了しました`, 'success');
 
       } catch (err) {
@@ -1304,6 +1335,225 @@ ${fill(pr.p3)}`;
       else if (first.status === 400) hint = 'リクエスト内容が受け付けられませんでした。';
       else if (first.status === 403) hint = 'APIキーの権限がありません。キーを作り直してください。';
       throw new Error(`${hint}［${first.status || '通信'}］${first.msg}`);
+    }
+
+    // =========================================================================
+    // 5-2. 投票履歴・回収率（この端末に保存）
+    // =========================================================================
+    function loadHistory() {
+      try { return JSON.parse(localStorage.getItem('br_history') || '[]') || []; } catch (e) { return []; }
+    }
+    function saveHistory(list) {
+      try { localStorage.setItem('br_history', JSON.stringify(list.slice(-2000))); }
+      catch (e) { showToast('履歴を保存できませんでした', 'error'); }
+    }
+    const VENUES = ['桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江','尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村'];
+    // 開催場：選択欄 → レース名の中の場名 の順で判定（2文字以上の場名を優先して誤判定を防ぐ）
+    function detectVenue(raceText) {
+      const sel = document.getElementById('stadiumSelect').value;
+      if (sel) return sel;
+      const txt = String(raceText || '');
+      const hit = VENUES.slice().sort((a, b) => b.length - a.length).find(v => txt.includes(v));
+      return hit || '不明';
+    }
+    const recVenue = (r) => r.venue || (VENUES.slice().sort((a, b) => b.length - a.length).find(v => String(r.race).includes(v)) || '不明');
+    const normCombo = (s) => (String(s || '').match(/[1-6]/g) || []).slice(0, 3).join('-');
+    const yen = (n) => `${Math.round(Number(n) || 0).toLocaleString()}円`;
+
+    function saveRaceRecord(res) {
+      const p2 = appState.reports[2];
+      const verdict = p2 ? (p2.finalVerdict || '') : '';
+      const isSkip = /C|見送り/.test(verdict);
+      // 投票内容：シミュレーターの配分（見送り判定なら0円）
+      let bets = [];
+      if (p2 && !isSkip) {
+        bets = appState.simStakes.length
+          ? appState.simStakes.map(s => ({ combo: normCombo(s.combo), stake: s.stake }))
+          : (p2.bets || []).slice(0, appState.maxPoints).map(b => ({ combo: normCombo(b.combo), stake: 100 }));
+      }
+      const stake = bets.reduce((a, b) => a + b.stake, 0);
+      const result = normCombo(res.resultCombo);
+      const payoutPer100 = parseInt(String(res.payout || '').replace(/[^\d]/g, ''), 10) || 0;
+      const hitBet = bets.find(b => b.combo === result);
+      const ret = hitBet ? Math.round(hitBet.stake * payoutPer100 / 100) : 0;
+
+      const rec = {
+        id: appState.currentRaceId || `r${Date.now()}`,
+        date: new Date().toISOString().slice(0, 10),
+        race: res.raceHeader || (appState.reports[1] && appState.reports[1].raceHeader) || '（レース名不明）',
+        verdict: verdict || '（フェーズ2なし）',
+        venue: detectVenue(res.raceHeader || (appState.reports[1] && appState.reports[1].raceHeader)),
+        bets, stake, result, payoutPer100, ret,
+        hit: !!hitBet
+      };
+      const list = loadHistory().filter(r => r.id !== rec.id);
+      list.push(rec);
+      saveHistory(list);
+      appState.currentRaceId = rec.id;
+      return rec;
+    }
+
+    function appendRecordBox(rec) {
+      const box = document.createElement('div');
+      box.className = 'rounded-xl bg-navy-950/90 border border-emerald-500/40 p-3.5 text-xs space-y-2';
+      box.innerHTML = `
+        <div class="font-extrabold text-emerald-300">📒 履歴に記録しました</div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="bg-navy-900 rounded-lg p-2"><div class="text-[10px] text-slate-400">投票</div><div class="font-mono font-bold text-white">${yen(rec.stake)}</div></div>
+          <div class="bg-navy-900 rounded-lg p-2"><div class="text-[10px] text-slate-400">払戻</div><div class="font-mono font-bold ${rec.ret > 0 ? 'text-emerald-300' : 'text-slate-300'}">${yen(rec.ret)}</div></div>
+          <div class="bg-navy-900 rounded-lg p-2"><div class="text-[10px] text-slate-400">収支</div><div class="font-mono font-bold ${rec.ret - rec.stake >= 0 ? 'text-emerald-300' : 'text-rose-400'}">${rec.ret - rec.stake >= 0 ? '+' : ''}${yen(rec.ret - rec.stake)}</div></div>
+        </div>
+        <p class="text-[11px] text-slate-400">実際の購入額と違うときは、履歴画面で直せます。</p>
+        <button onclick="openModal('statsModal')" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-extrabold">📊 履歴・回収率を見る</button>`;
+      document.getElementById('reportContainer').appendChild(box);
+    }
+
+    function setStatsRange(range) {
+      appState.statsRange = range;
+      renderStats();
+    }
+
+    function renderStats() {
+      const range = appState.statsRange || 'all';
+      ['today', 'month', 'all'].forEach(r => {
+        document.getElementById(`range-${r}`).className = `py-2 rounded-lg text-xs font-bold ${r === range ? 'bg-emerald-600 text-white' : 'text-slate-400'}`;
+      });
+      const today = new Date().toISOString().slice(0, 10);
+      const all = loadHistory();
+      const list = all.filter(r => range === 'all' || (range === 'today' ? r.date === today : r.date.slice(0, 7) === today.slice(0, 7)));
+
+      const bought = list.filter(r => r.stake > 0);
+      const stake = bought.reduce((a, r) => a + r.stake, 0);
+      const ret = bought.reduce((a, r) => a + r.ret, 0);
+      const hits = bought.filter(r => r.hit).length;
+      const roi = stake ? (ret / stake * 100) : 0;
+      const hitRate = bought.length ? (hits / bought.length * 100) : 0;
+
+      // 勝負度別
+      const groups = {};
+      bought.forEach(r => {
+        const k = (r.verdict.match(/^[SABC]/) || ['他'])[0];
+        groups[k] = groups[k] || { n: 0, hit: 0, stake: 0, ret: 0 };
+        groups[k].n++; groups[k].hit += r.hit ? 1 : 0; groups[k].stake += r.stake; groups[k].ret += r.ret;
+      });
+
+      // 開催場別
+      const venues = {};
+      bought.forEach(r => {
+        const k = recVenue(r);
+        venues[k] = venues[k] || { n: 0, hit: 0, stake: 0, ret: 0 };
+        venues[k].n++; venues[k].hit += r.hit ? 1 : 0; venues[k].stake += r.stake; venues[k].ret += r.ret;
+      });
+
+      document.getElementById('statsSummary').innerHTML = `
+        <div class="rounded-2xl bg-navy-950/90 border border-emerald-500/30 p-4 text-center">
+          <div class="text-[11px] text-slate-400">回収率</div>
+          <div class="font-mono text-4xl font-black ${roi >= 100 ? 'text-emerald-300' : 'text-rose-400'}">${roi.toFixed(1)}<span class="text-lg">%</span></div>
+          <div class="font-mono text-sm font-bold mt-1 ${ret - stake >= 0 ? 'text-emerald-300' : 'text-rose-400'}">収支 ${ret - stake >= 0 ? '+' : ''}${yen(ret - stake)}</div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-center">
+          <div class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800"><div class="text-[10px] text-slate-400">投票金額</div><div class="font-mono font-bold text-white text-sm">${yen(stake)}</div></div>
+          <div class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800"><div class="text-[10px] text-slate-400">払戻金額</div><div class="font-mono font-bold text-white text-sm">${yen(ret)}</div></div>
+          <div class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800"><div class="text-[10px] text-slate-400">的中率</div><div class="font-mono font-bold text-white text-sm">${hitRate.toFixed(1)}%（${hits}/${bought.length}）</div></div>
+          <div class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800"><div class="text-[10px] text-slate-400">記録レース / 見送り</div><div class="font-mono font-bold text-white text-sm">${list.length} / ${list.length - bought.length}</div></div>
+        </div>
+        ${Object.keys(groups).length ? `
+        <div class="table-wrap rounded-xl border border-slate-800">
+          <table class="w-full text-xs font-mono">
+            <thead><tr class="bg-navy-950 text-slate-400"><th class="py-1.5 px-2 text-left font-sans">勝負度</th><th class="px-2 text-right">件数</th><th class="px-2 text-right">的中率</th><th class="px-2 text-right">回収率</th></tr></thead>
+            <tbody class="divide-y divide-slate-800">
+              ${['S', 'A', 'B', 'C', '他'].filter(k => groups[k]).map(k => {
+                const g = groups[k];
+                const gr = g.stake ? g.ret / g.stake * 100 : 0;
+                return `<tr><td class="py-1.5 px-2 font-sans font-bold text-white">${k}</td><td class="px-2 text-right">${g.n}</td><td class="px-2 text-right">${(g.hit / g.n * 100).toFixed(0)}%</td><td class="px-2 text-right ${gr >= 100 ? 'text-emerald-300' : 'text-rose-400'}">${gr.toFixed(0)}%</td></tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>` : ''}
+        ${Object.keys(venues).length ? `
+        <div class="table-wrap rounded-xl border border-slate-800">
+          <table class="w-full text-xs font-mono">
+            <thead><tr class="bg-navy-950 text-slate-400"><th class="py-1.5 px-2 text-left font-sans">開催場</th><th class="px-2 text-right">件数</th><th class="px-2 text-right">的中率</th><th class="px-2 text-right">収支</th><th class="px-2 text-right">回収率</th></tr></thead>
+            <tbody class="divide-y divide-slate-800">
+              ${Object.entries(venues).sort((a, b) => b[1].n - a[1].n).map(([k, g]) => {
+                const gr = g.stake ? g.ret / g.stake * 100 : 0;
+                return `<tr><td class="py-1.5 px-2 font-sans font-bold text-white">${escapeHtml(k)}</td><td class="px-2 text-right">${g.n}</td><td class="px-2 text-right">${(g.hit / g.n * 100).toFixed(0)}%</td><td class="px-2 text-right ${g.ret - g.stake >= 0 ? 'text-emerald-300' : 'text-rose-400'}">${g.ret - g.stake >= 0 ? '+' : ''}${Math.round(g.ret - g.stake).toLocaleString()}</td><td class="px-2 text-right ${gr >= 100 ? 'text-emerald-300' : 'text-rose-400'}">${gr.toFixed(0)}%</td></tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>` : ''}`;
+
+      const listEl = document.getElementById('statsList');
+      if (!list.length) {
+        listEl.innerHTML = '<p class="text-center text-slate-400 py-6">まだ記録がありません。フェーズ3（結果検証）まで進めると自動で記録されます。</p>';
+        return;
+      }
+      listEl.innerHTML = list.slice().reverse().map(r => `
+        <details class="rounded-xl bg-navy-950/80 border ${r.hit ? 'border-emerald-500/40' : 'border-slate-800'} p-2.5">
+          <summary class="flex items-center justify-between gap-2 cursor-pointer list-none">
+            <div class="min-w-0">
+              <div class="text-[10px] text-slate-400">${escapeHtml(r.date)}｜${escapeHtml(recVenue(r))}｜${escapeHtml(r.verdict)}</div>
+              <div class="font-bold text-white truncate">${r.hit ? '🎯 ' : ''}${escapeHtml(r.race)}</div>
+            </div>
+            <div class="text-right font-mono shrink-0">
+              <div class="text-[11px] text-slate-300">${yen(r.stake)} → ${yen(r.ret)}</div>
+              <div class="text-xs font-bold ${r.ret - r.stake >= 0 ? 'text-emerald-300' : 'text-rose-400'}">${r.ret - r.stake >= 0 ? '+' : ''}${yen(r.ret - r.stake)}</div>
+            </div>
+          </summary>
+          <div class="mt-2 pt-2 border-t border-slate-800 space-y-2">
+            <div class="text-[11px] text-slate-300">結果：${formatComboBadges(r.result) || '-'}　払戻 ${yen(r.payoutPer100)}／100円</div>
+            <div class="text-[11px] text-slate-400 leading-relaxed">買い目：${r.bets.map(b => `${escapeHtml(b.combo)}(${b.stake}円)`).join('、') || 'なし'}</div>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="text-[10px] text-slate-400">投票金額
+                <input type="number" step="100" min="0" id="edit-stake-${r.id}" value="${r.stake}" class="w-full mt-0.5 rounded-lg bg-navy-900 border border-slate-700 text-white font-mono text-base px-2 py-1.5">
+              </label>
+              <label class="text-[10px] text-slate-400">払戻金額
+                <input type="number" step="10" min="0" id="edit-ret-${r.id}" value="${r.ret}" class="w-full mt-0.5 rounded-lg bg-navy-900 border border-slate-700 text-white font-mono text-base px-2 py-1.5">
+              </label>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="updateRecord('${r.id}')" class="flex-1 py-2 rounded-lg bg-emerald-700 text-white text-xs font-bold">修正を保存</button>
+              <button onclick="deleteRecord('${r.id}')" class="px-3 py-2 rounded-lg bg-rose-950 text-rose-300 text-xs font-bold border border-rose-500/30">削除</button>
+            </div>
+          </div>
+        </details>`).join('');
+    }
+
+    function updateRecord(id) {
+      const list = loadHistory();
+      const r = list.find(x => x.id === id);
+      if (!r) return;
+      r.stake = Math.max(0, parseInt(document.getElementById(`edit-stake-${id}`).value, 10) || 0);
+      r.ret = Math.max(0, parseInt(document.getElementById(`edit-ret-${id}`).value, 10) || 0);
+      r.hit = r.ret > 0;
+      saveHistory(list);
+      renderStats();
+      showToast('記録を修正しました', 'success');
+    }
+
+    function deleteRecord(id) {
+      const btn = event && event.target;
+      if (btn && btn.dataset.confirm !== '1') {
+        btn.dataset.confirm = '1';
+        btn.textContent = 'もう一度押すと削除';
+        setTimeout(() => { if (btn) { btn.dataset.confirm = ''; btn.textContent = '削除'; } }, 3000);
+        return;
+      }
+      saveHistory(loadHistory().filter(x => x.id !== id));
+      renderStats();
+      showToast('記録を削除しました', 'info');
+    }
+
+    function copyHistoryTsv() {
+      const rows = [['日付', '開催場', 'レース', '勝負度', '投票金額', '払戻金額', '収支', '的中', '結果', '払戻(100円)', '買い目']];
+      loadHistory().forEach(r => rows.push([r.date, recVenue(r), r.race, r.verdict, r.stake, r.ret, r.ret - r.stake, r.hit ? '○' : '', r.result, r.payoutPer100, r.bets.map(b => `${b.combo}:${b.stake}`).join(' ')]));
+      const tsv = rows.map(row => row.map(v => String(v).replace(/[\t\n]/g, ' ')).join('\t')).join('\n');
+      const ta = document.createElement('textarea');
+      ta.value = tsv; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast('履歴をコピーしました（Excelにそのまま貼れます）', 'success'); }
+      catch (e) { showToast('コピーに失敗しました', 'error'); }
+      document.body.removeChild(ta);
     }
 
     // =========================================================================
@@ -1676,6 +1926,7 @@ ${fill(pr.p3)}`;
       }
 
       const actualTotalSpend = allocUnits.reduce((a, b) => a + b, 0) * 100;
+      appState.simStakes = bets.map((b, i) => ({ combo: b.combo, stake: allocUnits[i] * 100, odds: b.odds }));
       let hasTorigami = false;
 
       const tbody = document.getElementById('simTableBody');
@@ -1821,6 +2072,7 @@ ${fill(pr.p3)}`;
       appState.memos = { 1: '', 2: '', 3: '' };
       appState.reports = { 1: null, 2: null, 3: null };
       appState.lockedPhase1Summary = null;
+      appState.currentRaceId = null;
       appState.simBets = [];
 
       document.getElementById('stadiumSelect').value = '';
