@@ -999,14 +999,22 @@ ${prevConclusion}
       }
     }
 
-    async function fetchWithRetry(url, options, maxRetries = 3) {
-      let delay = 1000;
+    async function fetchWithRetry(url, options, maxRetries = 4) {
+      let delay = 3000;
+      let lastStatus = 0;
+      let lastMsg = '';
       for (let i = 0; i < maxRetries; i++) {
         const res = await fetch(url, options);
         if (res.ok) return await res.json();
         if (res.status === 429 || res.status >= 500) {
-          await new Promise(r => setTimeout(r, delay));
-          delay *= 2;
+          lastStatus = res.status;
+          const body = await res.json().catch(() => ({}));
+          lastMsg = body?.error?.message || '';
+          if (i < maxRetries - 1) {
+            showToast(`混雑中のため再試行しています（${i + 1}/${maxRetries - 1}）`, 'info');
+            await new Promise(r => setTimeout(r, delay));
+            delay *= 2;
+          }
           continue;
         }
         const errBody = await res.json().catch(() => ({}));
@@ -1021,7 +1029,13 @@ ${prevConclusion}
         }
         throw new Error(errMsg);
       }
-      throw new Error('APIリクエストがタイムアウトしました。少し待って再試行してください。');
+      if (lastStatus === 429) {
+        const daily = /per day|daily|PerDay/i.test(lastMsg);
+        throw new Error(daily
+          ? '【429】今日の無料枠の上限に達しました。明日まで待つか、API設定で別のモデル（gemini-3.5-flash など）に変えてください。'
+          : '【429】短時間に使いすぎです。1〜2分待ってから再実行するか、API設定で別のモデルに変えてください。');
+      }
+      throw new Error(`【${lastStatus}】Googleのサーバーが混雑しています。少し待って再実行するか、API設定で別のモデルに変えてください。`);
     }
 
     // =========================================================================
