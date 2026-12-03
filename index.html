@@ -1185,7 +1185,7 @@ ${fill(pr.p1)}`;
 ${fill(pr.p2)}
 
 【穴狙い（別枠・毎回必ず出す）】
-・betsとは別に、配当妙味のある穴目を1〜3点 anaBets に入れる（betsと重複させない。点数はbetsの最大点数に含めない）。
+・betsとは別に、配当妙味のある穴目を最大6点（最低1点）anaBets に入れる（betsと重複させない。点数はbetsの最大点数に含めない）。
 ・人気薄の艇が1着・2着に絡む展開など、起こりうる根拠がある目を選ぶ。noteに狙う理由を簡潔に書く。
 ・prob・breakEvenOdds・actualOddsの書き方はbetsと同じ。`;
       }
@@ -1854,7 +1854,7 @@ ${fill(pr.p3)}`;
           <!-- 穴狙い（別枠） -->
           ${(data.anaBets || []).length ? `
           <div class="space-y-1.5">
-            <h4 class="font-extrabold text-amber-300 text-xs sm:text-sm">🎯 穴狙い（別枠・${(data.anaBets || []).length}点）</h4>
+            <h4 class="font-extrabold text-amber-300 text-xs sm:text-sm">🎯 穴狙い（別枠・${Math.min(6, (data.anaBets || []).length)}点）</h4>
             <div class="table-wrap rounded-xl border border-amber-500/40">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
@@ -1867,7 +1867,7 @@ ${fill(pr.p3)}`;
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800 bg-amber-950/20 font-mono">
-                  ${(data.anaBets || []).slice(0, 3).map(bet => {
+                  ${(data.anaBets || []).slice(0, 6).map(bet => {
                     const hasOdds = bet.actualOdds !== null && bet.actualOdds !== undefined && bet.actualOdds > 0;
                     const evVal = hasOdds ? ((bet.prob / 100) * bet.actualOdds).toFixed(2) : '-';
                     return `
@@ -1913,7 +1913,7 @@ ${fill(pr.p3)}`;
         `;
 
         // 資金配分シミュレーターを起動
-        initSimulatorFromBets((data.bets || []).slice(0, appState.maxPoints), (data.anaBets || []).slice(0, 3));
+        initSimulatorFromBets((data.bets || []).slice(0, appState.maxPoints), (data.anaBets || []).slice(0, 6));
         simSection.classList.remove('hidden');
 
         nextAction.innerHTML = `
