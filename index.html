@@ -1503,6 +1503,11 @@ ${fill(pr.p3)}`;
           <div class="mt-2 pt-2 border-t border-slate-800 space-y-2">
             <div class="text-[11px] text-slate-300">結果：${formatComboBadges(r.result) || '-'}　払戻 ${yen(r.payoutPer100)}／100円</div>
             <div class="text-[11px] text-slate-400 leading-relaxed">買い目：${r.bets.map(b => `${escapeHtml(b.combo)}(${b.stake}円)`).join('、') || 'なし'}</div>
+            <label class="block text-[10px] text-slate-400">開催場
+              <select id="edit-venue-${r.id}" class="w-full mt-0.5 rounded-lg bg-navy-900 border border-slate-700 text-white text-base px-2 py-1.5">
+                ${[...VENUES, '不明'].map(v => `<option value="${v}" ${recVenue(r) === v ? 'selected' : ''}>${v}</option>`).join('')}
+              </select>
+            </label>
             <div class="grid grid-cols-2 gap-2">
               <label class="text-[10px] text-slate-400">投票金額
                 <input type="number" step="100" min="0" id="edit-stake-${r.id}" value="${r.stake}" class="w-full mt-0.5 rounded-lg bg-navy-900 border border-slate-700 text-white font-mono text-base px-2 py-1.5">
@@ -1523,7 +1528,9 @@ ${fill(pr.p3)}`;
       const list = loadHistory();
       const r = list.find(x => x.id === id);
       if (!r) return;
-      r.stake = Math.max(0, parseInt(document.getElementById(`edit-stake-${id}`).value, 10) || 0);
+      const venueEl = document.getElementById(`edit-venue-${id}`);
+      if (venueEl) r.venue = venueEl.value;
+      r.stake =Math.max(0, parseInt(document.getElementById(`edit-stake-${id}`).value, 10) || 0);
       r.ret = Math.max(0, parseInt(document.getElementById(`edit-ret-${id}`).value, 10) || 0);
       r.hit = r.ret > 0;
       saveHistory(list);
