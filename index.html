@@ -1430,7 +1430,7 @@ ${fill(pr.p3)}`;
     }
 
     // 混雑・回数制限のときに順番に試す予備モデル（モデルごとに無料枠が別）
-    const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'];
+    const FALLBACK_MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
 
     async function fetchOnce(url, options, maxRetries) {
       let delay = 2000;
@@ -1457,26 +1457,69 @@ ${fill(pr.p3)}`;
       return { ok: false, ...last };
     }
 
-    async function fetchWithRetry(url, options, maxRetries = 3) {
-      const first = await fetchOnce(url, options, maxRetries);
-      if (first.ok) return first.data;
+    // 混雑時に最近うまくいったモデル（10分間は最初に試す）
+    let recentGoodModel = null;
 
-      // 混雑(5xx)・回数制限(429)・新規提供終了のときは予備モデルに切り替えて再挑戦
-      const canFallback = first.status === 429 || first.status >= 500 || first.status === 0 || /no longer available/i.test(first.msg);
-      if (canFallback) {
-        const current = (url.match(/models\/([^:]+):/) || [])[1];
-        for (const m of FALLBACK_MODELS.filter(x => x !== current)) {
-          const r = await fetchOnce(url.replace(/models\/[^:]+:/, `models/${m}:`), options, 2);
+    // 「考える量」の指定を外した送信内容を作る（予備モデルが未対応のとき用）
+    function withoutThinking(options) {
+      try {
+        const body = JSON.parse(options.body);
+        if (!body.generationConfig || !body.generationConfig.thinkingConfig) return null;
+        delete body.generationConfig.thinkingConfig;
+        if (!Object.keys(body.generationConfig).length) delete body.generationConfig;
+        return { ...options, body: JSON.stringify(body) };
+      } catch (e) { return null; }
+    }
+
+    async function tryModel(url, model, options, tries) {
+      const u = url.replace(/models\/[^:]+:/, `models/${model}:`);
+      let r = await fetchOnce(u, options, tries);
+      if (!r.ok && r.status === 400 && /thinking/i.test(r.msg)) {
+        const o2 = withoutThinking(options);
+        if (o2) r = await fetchOnce(u, o2, tries);
+      }
+      return r;
+    }
+
+    async function fetchWithRetry(url, options, maxRetries = 2) {
+      const current = (url.match(/models\/([^:]+):/) || [])[1];
+      const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+      const busy = (r) => r.status === 429 || r.status >= 500 || r.status === 0 || /no longer available|overloaded|UNAVAILABLE/i.test(r.msg);
+
+      let first = null;
+      for (let round = 0; round < 2; round++) {
+        // 混雑が続いているときは、直前にうまくいった予備モデルから試す
+        const order = [];
+        if (recentGoodModel && Date.now() - recentGoodModel.at < 10 * 60 * 1000) order.push(recentGoodModel.model);
+        order.push(current, ...FALLBACK_MODELS);
+        for (const m of [...new Set(order)]) {
+          const r = await tryModel(url, m, options, m === current ? maxRetries : 1);
           if (r.ok) {
-            showToast(`${current} が使えなかったため ${m} で分析しました`, 'warn');
+            if (m !== current) {
+              recentGoodModel = { model: m, at: Date.now() };
+              showToast(`${current} が混雑していたため ${m} で分析しました`, 'warn');
+            } else {
+              recentGoodModel = null;
+            }
             return r.data;
           }
+          if (m === current) {
+            first = r;
+            if (!busy(r)) break; // APIキーや内容の問題はモデルを変えても直らない
+          }
+        }
+        if (!first) first = { status: 503, msg: 'all models unavailable' };
+        if (round === 0 && busy(first)) {
+          showToast('Geminiが混雑中です。8秒後にもう一度試します…', 'info');
+          await sleep(8000);
+        } else {
+          break;
         }
       }
 
       let hint = '';
       if (first.status === 429) hint = '回数制限に達しています（無料枠は1分あたり・1日あたりの上限があります）。数分〜翌日まで待つか、画像の枚数を減らしてください。';
-      else if (first.status >= 500) hint = 'Gemini側が混雑しています。少し時間をおいて再試行してください。';
+      else if (first.status >= 500) hint = 'Gemini側が混雑しています（全モデルで混雑）。1〜2分おいて、もう一度ボタンを押してください。';
       else if (first.status === 400) hint = 'リクエスト内容が受け付けられませんでした。';
       else if (first.status === 403) hint = 'APIキーの権限がありません。キーを作り直してください。';
       throw new Error(`${hint}［${first.status || '通信'}］${first.msg}`);
