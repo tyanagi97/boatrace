@@ -255,9 +255,17 @@
 
       <!-- 追加テキストメモ -->
       <div>
-        <label class="block text-xs font-bold text-slate-300 mb-1" id="memoLabel">📝 補足テキスト・データ貼り付け（任意）</label>
-        <textarea id="memoInput" rows="2" placeholder="例：進入固定、風速4m向かい風、部品交換情報やオッズテキストなど"
-          class="w-full rounded-xl bg-navy-950 border border-slate-700 text-slate-100 text-xs sm:text-sm p-2.5 focus:outline-none focus:border-sky-400 placeholder:text-slate-500"></textarea>
+        <div class="flex items-center justify-between mb-1 gap-2">
+          <label class="text-xs font-bold text-slate-300" id="memoLabel">📝 テキスト貼り付け（画像の代わりにもOK）</label>
+          <span id="memoCount" class="text-[10px] font-mono text-slate-500 shrink-0">0文字</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 mb-1.5">
+          <button type="button" onclick="pasteMemoFromClipboard()" class="py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-95 text-white text-xs font-extrabold">📋 コピーした文字を追加</button>
+          <button type="button" onclick="clearMemo()" class="py-2.5 rounded-xl bg-navy-800 border border-slate-700 text-slate-300 text-xs font-bold active:scale-95">テキストを全部消す</button>
+        </div>
+        <textarea id="memoInput" rows="6" placeholder="例：進入固定、風速4m向かい風、部品交換情報やオッズテキストなど"
+          class="w-full rounded-xl bg-navy-950 border border-slate-700 text-slate-100 text-base sm:text-sm p-2.5 leading-relaxed resize-y max-h-[60vh] focus:outline-none focus:border-sky-400 placeholder:text-slate-500"></textarea>
+        <p class="text-[10px] text-slate-500 mt-1">サイトの表は「すべてを選択→コピー」で、見出し行（枠 1 2 3 4 5 6）ごと貼るのがコツです。「追加」を押すたびに区切り線つきで下に足していきます。</p>
       </div>
 
       <!-- フェーズ2専用：展示ロック状態表示 -->
@@ -802,7 +810,7 @@
       1: {
         banner: '<strong>【フェーズ1：展示前予想】</strong>出走表・モーター/コース別成績のスクショ（最大6枚）をアップしてください。内蔵の『2027年前期新級別・賞金ランク・F休みリスト』と全6艇を自動照合し、基準シナリオをロックします。',
         btnText: 'フェーズ1：展示前分析を実行してロック',
-        memoLabel: '📝 補足テキスト・データ貼り付け（任意）',
+        memoLabel: '📝 テキスト貼り付け（画像の代わりにもOK）',
         memoPlaceholder: '例：進入固定、風速4m向かい風、部品交換情報やオッズテキストなど',
         hint: '出走表・コース別成績・モーター勝率・水面情報など一括選択OK',
         loadingTitle: '全6艇データ照合＆1マーク展開シミュレーション中...'
@@ -810,7 +818,7 @@
       2: {
         banner: '<strong>【フェーズ2：展示後・最終結論】</strong>展示タイム・周回/まわり足・スタート展示・進入・直前オッズのスクショをアップしてください。フェーズ1のロック内容を基準に、4大トリガー（進入変化／展示の大きな差／部品交換・チルト変更／風・波の急変）だけを反映して最大{点数}点に絞ります。',
         btnText: 'フェーズ2：展示後の最終結論を出す',
-        memoLabel: '📝 展示メモ・オッズ貼り付け（任意）',
+        memoLabel: '📝 展示・オッズのテキスト貼り付け（画像の代わりにもOK）',
         memoPlaceholder: '例：3号艇ペラ交換、2コース進入で4カド、展示タイム1位は5号艇、1-2-3 12.5倍 など',
         hint: '直前情報・展示タイム・スタート展示・オッズ画面など',
         loadingTitle: '展示情報の検証＆買い目の絞り込み中...'
@@ -818,7 +826,7 @@
       3: {
         banner: '<strong>【フェーズ3：結果検証】</strong>確定したレース結果（着順・決まり手・払戻）のスクショかテキストを入れてください。展示前・展示後の予想と答え合わせをして、次回の改善点を出します。',
         btnText: 'フェーズ3：結果を検証する',
-        memoLabel: '📝 結果メモ（任意）',
+        memoLabel: '📝 結果のテキスト貼り付け（画像の代わりにもOK）',
         memoPlaceholder: '例：1-4-2 逃げ 3,450円、4号艇がカド伸び など',
         hint: 'レース結果・払戻金の画面など',
         loadingTitle: '予想と結果の答え合わせ中...'
@@ -890,6 +898,53 @@
       showToast(key ? '設定を保存しました' : 'APIキーが空です。分析には登録が必要です', key ? 'success' : 'warn');
     }
 
+    // テキスト欄：文字数表示・クリップボードから追加・全消去
+    function updateMemoCount() {
+      const v = document.getElementById('memoInput').value;
+      document.getElementById('memoCount').textContent = `${v.length.toLocaleString()}文字`;
+    }
+
+    function appendMemoText(txt) {
+      const el = document.getElementById('memoInput');
+      const t = String(txt || '').trim();
+      if (!t) return false;
+      const n = (el.value.match(/----- 貼り付け\d+ -----/g) || []).length + 1;
+      el.value = (el.value.trim() ? el.value.trim() + '\n\n' : '') + `----- 貼り付け${n} -----\n` + t;
+      appState.memos[appState.currentPhase] = el.value;
+      updateMemoCount();
+      saveCurrentRace();
+      return true;
+    }
+
+    async function pasteMemoFromClipboard() {
+      try {
+        const txt = await navigator.clipboard.readText();
+        if (appendMemoText(txt)) showToast('テキストを追加しました', 'success');
+        else showToast('コピーされた文字がありません', 'warn');
+      } catch (e) {
+        showToast('読み込めませんでした。欄を長押しして「ペースト」で貼ってください', 'warn');
+        document.getElementById('memoInput').focus();
+      }
+    }
+
+    function clearMemo() {
+      const el = document.getElementById('memoInput');
+      if (!el.value) return;
+      const btn = event && event.target;
+      if (btn && btn.dataset.confirm !== '1') {
+        btn.dataset.confirm = '1';
+        btn.textContent = 'もう一度押すと消去';
+        setTimeout(() => { btn.dataset.confirm = ''; btn.textContent = 'テキストを全部消す'; }, 3000);
+        return;
+      }
+      btn.dataset.confirm = '';
+      btn.textContent = 'テキストを全部消す';
+      el.value = '';
+      appState.memos[appState.currentPhase] = '';
+      updateMemoCount();
+      saveCurrentRace();
+    }
+
     function syncBudget(val) {
       document.getElementById('simBudget').value = val;
       if (appState.simBets.length) recalcSimulation();
@@ -916,6 +971,7 @@
       document.getElementById('memoLabel').textContent = cfg.memoLabel;
       memoEl.placeholder = cfg.memoPlaceholder;
       memoEl.value = appState.memos[phase] || '';
+      updateMemoCount();
       document.getElementById('dropZoneHint').textContent = cfg.hint;
 
       const lockBox = document.getElementById('lockedSummaryBox');
@@ -1161,7 +1217,16 @@
 ・レース番号：${raceNum}
 ・総予算目安：${budget}円
 ・添付画像：${imgCount}枚
-・補足メモ：${memo}
+
+【貼り付けテキスト（サイトの表をコピーしたもの・ユーザーのメモを含む）】
+${memo}
+
+【貼り付けテキストの読み方】
+・サイトの表をコピーした文字は改行や空白が崩れている。多くの表は各項目の値が「1号艇→6号艇（枠番順）」に並ぶが、展示情報やスタート展示など「進入順（コース順）」に並ぶ表もある。並び順で決めつけず、枠番・選手名・登録番号で必ず艇を特定してから数値を対応させる。
+・「枠（号艇）」と「コース（進入）」は別物として扱う。前づけ等で進入が変わった場合（例：1-3-2-4-5-6）は、展開・コース別成績・決まり手の評価を実際に入るコースで考え直す（例：3号艇が2コースに入るなら、3号艇は2コースの戦い方で評価する）。
+・買い目の数字は常に「枠番（号艇）」で書く。コース番号で書かない。
+・「—」や「-」はデータなし。数値を推測で埋めない。
+・画像とテキストで同じ項目の数値が食い違う場合は、テキストの数値を優先する。
 
 【内蔵調査DB（2026年11月末〜12月基準）】
 ${JSON.stringify(REFERENCE_DATA)}
@@ -2360,6 +2425,7 @@ ${fill(pr.p3)}`;
       setupDropZone();
       switchPhase(1);
       loadRacesFromStorage();
+      document.getElementById('memoInput').addEventListener('input', updateMemoCount);
       ['stadiumSelect', 'raceNumSelect', 'budgetInput', 'memoInput'].forEach(id =>
         document.getElementById(id).addEventListener('change', saveCurrentRace));
     }
