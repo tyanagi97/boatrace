@@ -193,9 +193,9 @@ input[type=range]{accent-color:var(--acc);background:none;border:0}
     <label class="l">APIキー（この端末にのみ保存）</label>
     <div class="row" style="flex-wrap:nowrap"><input id="apiKey" type="password" autocomplete="off" placeholder="AIza..."><button class="btn sm" id="btnShowKey">表示</button></div>
     <label class="l">モデル</label>
-    <div class="row" style="flex-wrap:nowrap"><input id="model" list="modelList" placeholder="gemini-2.5-flash"><button class="btn sm" id="btnModels">一覧取得</button></div>
-    <datalist id="modelList"><option>gemini-2.5-flash</option><option>gemini-2.5-pro</option></datalist>
-    <p class="hint">精度重視なら Pro 系、速さ重視なら Flash 系。「一覧取得」で使えるモデルを確認できます。</p>
+    <div class="row" style="flex-wrap:nowrap"><input id="model" list="modelList" placeholder="空欄なら自動で選びます"><button class="btn sm" id="btnModels">一覧取得</button></div>
+    <datalist id="modelList"></datalist>
+    <p class="hint">空欄にすると、使える最新のFlash系モデルを自動で選びます。精度重視なら「一覧取得」から Pro 系を選んでください。古いモデルが使えなくなった場合も自動で切り替えます。</p>
     <label class="l">温度（低いほど安定・再現性が高い）：<span id="tempV"></span></label>
     <input id="temp" type="range" min="0" max="1" step="0.05">
   </div>
@@ -283,7 +283,7 @@ const LS = {
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}
 };
 const cfg = Object.assign({
-  apiKey:'', model:'gemini-2.5-flash', temp:0.3, prompt:DEFAULT_PROMPT,
+  apiKey:'', model:'', temp:0.3, prompt:DEFAULT_PROMPT,
   weights:{...DEFAULT_WEIGHTS}, ratio:{heavy:75, bal:55, wide:35}
 }, LS.get('kw_cfg', {}));
 
@@ -383,7 +383,7 @@ $('#btnShowKey').onclick = () => { const i = $('#apiKey'); i.type = i.type === '
 $('#btnPromptReset').onclick = () => { if (confirm('プロンプトを初期状態に戻しますか？')) $('#prompt').value = DEFAULT_PROMPT; };
 $('#btnSave').onclick = () => {
   cfg.apiKey = $('#apiKey').value.trim();
-  cfg.model = $('#model').value.trim() || 'gemini-2.5-flash';
+  cfg.model = $('#model').value.trim();
   cfg.temp = parseFloat($('#temp').value);
   cfg.prompt = $('#prompt').value.trim() || DEFAULT_PROMPT;
   $$('[data-w]').forEach(r => cfg.weights[r.dataset.w] = +r.value);
@@ -393,15 +393,34 @@ $('#btnSave').onclick = () => {
   $('#keyWarn').style.display = cfg.apiKey ? 'none' : '';
   alert('保存しました');
 };
+async function fetchModels(key){
+  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {headers:{'x-goog-api-key':key}});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error?.message || r.status);
+  return (j.models || []).filter(m => (m.supportedGenerationMethods||[]).includes('generateContent') && /gemini/.test(m.name)
+    && !/embedding|image|tts|audio|live|robotics|computer-use/.test(m.name)).map(m => m.name.replace('models/',''));
+}
+// 最新バージョンのFlash（lite・previewでない）を優先して選ぶ
+function pickModel(list, exclude){
+  const ver = n => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
+  const cands = list.filter(n => n !== exclude);
+  const rank = n => (/-flash$/.test(n) ? 3 : /-flash(?!-lite)/.test(n) ? 2 : /flash-lite/.test(n) ? 1 : 0) - (/preview|exp/.test(n) ? 0.5 : 0);
+  cands.sort((a,b) => (ver(b) - ver(a)) || (rank(b) - rank(a)));
+  return cands.find(n => /flash/.test(n)) || cands[0];
+}
+async function ensureModel(force){
+  if (cfg.model && !force) return cfg.model;
+  const bad = cfg.model;
+  const m = pickModel(await fetchModels(cfg.apiKey), bad);
+  if (!m) throw new Error('使えるモデルが見つかりませんでした');
+  cfg.model = m; LS.set('kw_cfg', cfg); $('#model').value = m;
+  return m;
+}
 $('#btnModels').onclick = async () => {
   const key = $('#apiKey').value.trim();
   if (!key) return alert('先にAPIキーを入力してください');
   try {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {headers:{'x-goog-api-key':key}});
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error?.message || r.status);
-    const list = (j.models || []).filter(m => (m.supportedGenerationMethods||[]).includes('generateContent') && /gemini/.test(m.name))
-      .map(m => m.name.replace('models/',''));
+    const list = await fetchModels(key);
     $('#modelList').innerHTML = list.map(n => `<option>${esc(n)}</option>`).join('');
     alert('使えるモデル（' + list.length + '件）\n\n' + list.join('\n') + '\n\nモデル欄をタップすると候補から選べます。');
   } catch(e) { alert('取得に失敗しました：' + e.message); }
@@ -720,9 +739,13 @@ $('#btnRun').onclick = async () => {
   const tm = setInterval(() => { const s = $('#sec'); if (s) s.textContent = ++sec; }, 1000);
   try {
     const parts = buildParts();
+    await ensureModel(false);
     let text;
     try { text = await callGemini(parts, true); }
     catch(e) {
+      const modelErr = e.status === 404 || /no longer available|not found|not supported|deprecated/i.test(e.message);
+      if (modelErr) { await ensureModel(true); text = await callGemini(parts, true).catch(e2 => { if (e2.status === 400) return callGemini(parts, false); throw e2; }); }
+      else
       // スキーマ非対応モデルなどは、スキーマなしで再試行
       if (e.status === 400) text = await callGemini(parts, false);
       else if (e.status === 429 || e.status === 503 || e.status === 500) { await new Promise(r => setTimeout(r, 4000)); text = await callGemini(parts, true); }
