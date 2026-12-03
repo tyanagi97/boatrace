@@ -317,7 +317,7 @@
             <h3 class="text-sm sm:text-base font-extrabold text-emerald-400 flex items-center gap-1.5">
               <span>💰 資金配分シミュレーター（最大<span class="maxPtsLabel">10</span>点）</span>
             </h3>
-            <p class="text-[11px] text-slate-400">オッズ✎の数字はタップで修正できます（投資・払戻は円）</p>
+            <p class="text-[11px] text-slate-400">「買」にチェックした目だけで配分し、収支に記録します（<span class="simCountLabel"></span>）。オッズ✎はタップで修正、投資・払戻は円</p>
           </div>
           <div id="synthOddsBadge" class="px-3 py-1 rounded-xl bg-navy-950 border border-slate-700 text-xs font-mono">
             合成オッズ: <span class="font-bold text-amber-300">-</span>
@@ -357,7 +357,8 @@
           <table class="w-full text-left border-collapse text-xs">
             <thead>
               <tr class="bg-navy-950 text-slate-400 border-b border-slate-700">
-                <th class="py-2 px-1.5 font-normal">買い目</th>
+                <th class="py-2 pl-1 pr-0 text-center font-normal">買</th>
+                <th class="py-2 px-1 font-normal">買い目</th>
                 <th class="py-2 px-1 text-right font-normal">確率</th>
                 <th class="py-2 px-1 text-right font-normal">ｵｯｽﾞ✎</th>
                 <th class="py-2 px-1 text-right font-normal">期待値</th>
@@ -1109,11 +1110,22 @@
                 required: ['combo', 'prob', 'breakEvenOdds', 'note']
               }
             },
+            anaBets: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  combo: S, prob: N, breakEvenOdds: N,
+                  actualOdds: { type: 'NUMBER', nullable: true }, note: S
+                },
+                required: ['combo', 'prob', 'breakEvenOdds', 'note']
+              }
+            },
             dbCheckMemo: S, adoptedChanges: S, ignoredNoise: S, prePostShift: S,
             finalScenarioDesc: S, roleAssignment: S, updatedProbSummary: S, cutBetsReason: S
           },
           required: ['raceHeader', 'finalVerdict', 'changeFromPre', 'verdictReason', 'formationPattern',
-            'totalPoints', 'syntheticProb', 'syntheticOdds', 'bets', 'dbCheckMemo', 'adoptedChanges',
+            'totalPoints', 'syntheticProb', 'syntheticOdds', 'bets', 'anaBets', 'dbCheckMemo', 'adoptedChanges',
             'ignoredNoise', 'prePostShift', 'finalScenarioDesc', 'roleAssignment', 'updatedProbSummary', 'cutBetsReason']
         };
       }
@@ -1170,13 +1182,19 @@ ${fill(pr.p1)}`;
 【フェーズ2：展示後・最終結論】
 フェーズ1のロック内容：${appState.lockedPhase1Summary || '（未実施。今回の画像のみで判断）'}
 
-${fill(pr.p2)}`;
+${fill(pr.p2)}
+
+【穴狙い（別枠・毎回必ず出す）】
+・betsとは別に、配当妙味のある穴目を1〜3点 anaBets に入れる（betsと重複させない。点数はbetsの最大点数に含めない）。
+・人気薄の艇が1着・2着に絡む展開など、起こりうる根拠がある目を選ぶ。noteに狙う理由を簡潔に書く。
+・prob・breakEvenOdds・actualOddsの書き方はbetsと同じ。`;
       }
       return `${head}
 
 【フェーズ3：結果検証】
 フェーズ1のロック内容：${appState.lockedPhase1Summary || '（記録なし）'}
-フェーズ2の最終買い目：${appState.reports[2] ? (appState.reports[2].bets || []).map(b => b.combo).join(', ') + '｜勝負度:' + appState.reports[2].finalVerdict : '（記録なし）'}
+フェーズ2の最終買い目：${appState.reports[2] ? (appState.reports[2].bets || []).map(b => b.combo).join(', ') + '｜穴目:' + ((appState.reports[2].anaBets || []).map(b => b.combo).join(', ') || 'なし') + '｜勝負度:' + appState.reports[2].finalVerdict : '（記録なし）'}
+実際に購入した目：${(appState.simStakes || []).map(x => x.combo).join(', ') || '（なし・見送り）'}
 
 ${fill(pr.p3)}`;
     }
@@ -1402,11 +1420,12 @@ ${fill(pr.p3)}`;
       const verdict = p2 ? (p2.finalVerdict || '') : '';
       const isSkip = /C|見送り/.test(verdict);
       // 投票内容：シミュレーターの配分（見送り判定なら0円）
+      // 投票内容：シミュレーターで「買」にチェックした目と配分（チェックなし＝見送り）
       let bets = [];
-      if (p2 && !isSkip) {
-        bets = appState.simStakes.length
-          ? appState.simStakes.map(s => ({ combo: normCombo(s.combo), stake: s.stake }))
-          : (p2.bets || []).slice(0, appState.maxPoints).map(b => ({ combo: normCombo(b.combo), stake: 100 }));
+      if (appState.simBets.length) {
+        bets = appState.simStakes.map(s => ({ combo: normCombo(s.combo), stake: s.stake }));
+      } else if (p2 && !isSkip) {
+        bets = (p2.bets || []).slice(0, appState.maxPoints).map(b => ({ combo: normCombo(b.combo), stake: 100 }));
       }
       const stake = bets.reduce((a, b) => a + b.stake, 0);
       const result = normCombo(res.resultCombo);
@@ -1832,6 +1851,43 @@ ${fill(pr.p3)}`;
             </div>
           </div>
 
+          <!-- 穴狙い（別枠） -->
+          ${(data.anaBets || []).length ? `
+          <div class="space-y-1.5">
+            <h4 class="font-extrabold text-amber-300 text-xs sm:text-sm">🎯 穴狙い（別枠・${(data.anaBets || []).length}点）</h4>
+            <div class="table-wrap rounded-xl border border-amber-500/40">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-navy-950 text-slate-400 border-b border-slate-700">
+                    <th class="py-2 px-1.5">買い目</th>
+                    <th class="py-2 px-1 text-right">的中率</th>
+                    <th class="py-2 px-1 text-right">分岐</th>
+                    <th class="py-2 px-1 text-right">実ｵｯｽﾞ</th>
+                    <th class="py-2 px-1.5 text-right">期待値</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800 bg-amber-950/20 font-mono">
+                  ${(data.anaBets || []).slice(0, 3).map(bet => {
+                    const hasOdds = bet.actualOdds !== null && bet.actualOdds !== undefined && bet.actualOdds > 0;
+                    const evVal = hasOdds ? ((bet.prob / 100) * bet.actualOdds).toFixed(2) : '-';
+                    return `
+                      <tr>
+                        <td class="pt-2 px-1.5 whitespace-nowrap">${formatComboBadges(bet.combo)}</td>
+                        <td class="pt-2 px-1 text-right text-white font-bold">${bet.prob}%</td>
+                        <td class="pt-2 px-1 text-right text-amber-300">${Number(bet.breakEvenOdds).toFixed(1)}</td>
+                        <td class="pt-2 px-1 text-right text-slate-200">${hasOdds ? Number(bet.actualOdds).toFixed(1) : '-'}</td>
+                        <td class="pt-2 px-1.5 text-right text-slate-200">${evVal}</td>
+                      </tr>
+                      <tr class="!border-t-0">
+                        <td colspan="5" class="pb-2 pt-1 px-2 font-sans text-[11px] text-amber-100/80 leading-snug">${escapeHtml(bet.note)}</td>
+                      </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+            <p class="text-[11px] text-slate-400">買う場合は、下のシミュレーターで「買」にチェックを入れてください。</p>
+          </div>` : ''}
+
           <!-- 2. 展示検証＆調査データ照合 -->
           <div class="rounded-xl bg-navy-950/70 border border-slate-800 p-3 space-y-1.5 text-xs">
             <h4 class="font-extrabold text-sky-300">2. 展示情報の検証・調査データ照合</h4>
@@ -1857,7 +1913,7 @@ ${fill(pr.p3)}`;
         `;
 
         // 資金配分シミュレーターを起動
-        initSimulatorFromBets((data.bets || []).slice(0, appState.maxPoints));
+        initSimulatorFromBets((data.bets || []).slice(0, appState.maxPoints), (data.anaBets || []).slice(0, 3));
         simSection.classList.remove('hidden');
 
         nextAction.innerHTML = `
@@ -1912,14 +1968,19 @@ ${fill(pr.p3)}`;
     // =========================================================================
     // 7. 資金配分シミュレーター（均等・払戻均等・期待値傾斜＆トリガミ警告）
     // =========================================================================
-    function initSimulatorFromBets(bets) {
-      // 手入力したオッズは、同じ買い目なら引き継ぐ（レース切り替え時に消えないように）
-      const prevOdds = Object.fromEntries((appState.simBets || []).map(x => [x.combo, x.odds]));
-      appState.simBets = bets.map(b => ({
+    function initSimulatorFromBets(bets, anaBets = []) {
+      // 手入力したオッズ・チェックは、同じ買い目なら引き継ぐ（レース切り替え時に消えないように）
+      const prev = Object.fromEntries((appState.simBets || []).map(x => [x.combo, x]));
+      const mk = (b, isAna) => ({
         combo: b.combo,
         prob: Number(b.prob) || 10,
-        odds: (b.actualOdds && b.actualOdds > 0) ? Number(b.actualOdds) : (prevOdds[b.combo] || Number(b.breakEvenOdds) || 10.0)
-      }));
+        odds: (b.actualOdds && b.actualOdds > 0) ? Number(b.actualOdds) : ((prev[b.combo] && prev[b.combo].odds) || Number(b.breakEvenOdds) || 10.0),
+        ana: isAna,
+        // 初期値：本線は「買う」、穴目は「買わない」
+        checked: prev[b.combo] && typeof prev[b.combo].checked === 'boolean' ? prev[b.combo].checked : !isAna
+      });
+      const mainCombos = new Set(bets.map(b => b.combo));
+      appState.simBets = [...bets.map(b => mk(b, false)), ...anaBets.filter(b => !mainCombos.has(b.combo)).map(b => mk(b, true))];
       document.getElementById('simBudget').value = document.getElementById('budgetInput').value || 6000;
       recalcSimulation();
     }
@@ -1952,9 +2013,24 @@ ${fill(pr.p3)}`;
       }
     }
 
+    function updateSimCheck(index, checked) {
+      appState.simBets[index].checked = checked;
+      recalcSimulation();
+      saveCurrentRace();
+    }
+
     function recalcSimulation() {
-      const bets = appState.simBets;
-      if (!bets.length) return;
+      const all = appState.simBets;
+      if (!all.length) return;
+      const bets = all.filter(b => b.checked);
+      document.querySelectorAll('.simCountLabel').forEach(el => { el.textContent = `${bets.length}点購入／全${all.length}点`; });
+      if (!bets.length) {
+        appState.simStakes = [];
+        document.getElementById('synthOddsBadge').innerHTML = '合成オッズ: <span class="font-bold text-slate-400">-</span>';
+        document.getElementById('torigamiWarning').classList.add('hidden');
+        renderSimRows(all, new Map(), 0);
+        return;
+      }
 
       const totalBudget = Math.max(100, Math.floor((Number(document.getElementById('simBudget').value) || 6000) / 100) * 100);
       const units = Math.floor(totalBudget / 100); // 100円単位の総口数
@@ -2003,30 +2079,9 @@ ${fill(pr.p3)}`;
 
       const actualTotalSpend = allocUnits.reduce((a, b) => a + b, 0) * 100;
       appState.simStakes = bets.map((b, i) => ({ combo: b.combo, stake: allocUnits[i] * 100, odds: b.odds }));
-      let hasTorigami = false;
-
-      const tbody = document.getElementById('simTableBody');
-      tbody.innerHTML = bets.map((b, idx) => {
-        const stake = allocUnits[idx] * 100;
-        const payout = Math.round(stake * b.odds);
-        const ev = ((b.prob / 100) * b.odds).toFixed(2);
-        const isTorigami = payout < actualTotalSpend;
-        if (isTorigami) hasTorigami = true;
-
-        return `
-          <tr>
-            <td class="py-2 px-1.5 whitespace-nowrap">${formatComboBadges(b.combo)}</td>
-            <td class="py-2 px-1 text-right text-slate-300 whitespace-nowrap">${b.prob}%</td>
-            <td class="py-2 px-1 text-right">
-              <input type="text" inputmode="decimal" value="${b.odds.toFixed(1)}" onchange="updateSimOdds(${idx}, this.value)"
-                class="w-14 text-right rounded bg-navy-950 border border-slate-700 px-1 py-0.5 text-amber-300 font-bold focus:outline-none focus:border-sky-400">
-            </td>
-            <td class="py-2 px-1 text-right ${Number(ev) >= 1.15 ? 'text-emerald-400 font-bold' : 'text-slate-300'}">${ev}</td>
-            <td class="py-2 px-1 text-right font-bold text-white whitespace-nowrap">${stake.toLocaleString()}</td>
-            <td class="py-2 px-1.5 text-right font-bold whitespace-nowrap ${isTorigami ? 'text-rose-400' : 'text-emerald-300'}">${payout.toLocaleString()}</td>
-          </tr>
-        `;
-      }).join('');
+      const stakeMap = new Map(bets.map((b, i) => [b, allocUnits[i] * 100]));
+      const hasTorigami = bets.some((b, i) => Math.round(allocUnits[i] * 100 * b.odds) < actualTotalSpend);
+      renderSimRows(all, stakeMap, actualTotalSpend);
 
       const warnEl = document.getElementById('torigamiWarning');
       if (hasTorigami || synthOdds <= bets.length) {
@@ -2035,6 +2090,35 @@ ${fill(pr.p3)}`;
       } else {
         warnEl.classList.add('hidden');
       }
+    }
+
+    // 表の描画（チェックなしの目は投資・払戻を「-」表示）
+    function renderSimRows(all, stakeMap, totalSpend) {
+      const tbody = document.getElementById('simTableBody');
+      tbody.innerHTML = all.map((b, idx) => {
+        const on = b.checked;
+        const stake = on ? (stakeMap.get(b) || 0) : 0;
+        const payout = Math.round(stake * b.odds);
+        const ev = ((b.prob / 100) * b.odds).toFixed(2);
+        const isTorigami = on && payout < totalSpend;
+
+        return `
+          <tr class="${on ? '' : 'opacity-45'} ${b.ana ? 'bg-amber-950/25' : ''}">
+            <td class="py-2 pl-1 pr-0 text-center">
+              <input type="checkbox" ${on ? 'checked' : ''} onchange="updateSimCheck(${idx}, this.checked)" class="w-4 h-4 accent-emerald-500 align-middle">
+            </td>
+            <td class="py-2 px-1 whitespace-nowrap">${b.ana ? '<span class="text-[9px] font-sans font-bold text-amber-300 block leading-none mb-0.5">穴</span>' : ''}${formatComboBadges(b.combo)}</td>
+            <td class="py-2 px-1 text-right text-slate-300 whitespace-nowrap">${b.prob}%</td>
+            <td class="py-2 px-1 text-right">
+              <input type="text" inputmode="decimal" value="${b.odds >= 100 ? Math.round(b.odds) : b.odds.toFixed(1)}" onchange="updateSimOdds(${idx}, this.value)"
+                class="w-11 text-right rounded bg-navy-950 border border-slate-700 px-1 py-0.5 text-amber-300 font-bold focus:outline-none focus:border-sky-400">
+            </td>
+            <td class="py-2 px-1 text-right ${Number(ev) >= 1.15 ? 'text-emerald-400 font-bold' : 'text-slate-300'}">${ev}</td>
+            <td class="py-2 px-1 text-right font-bold text-white whitespace-nowrap">${on ? stake.toLocaleString() : '-'}</td>
+            <td class="py-2 px-1.5 text-right font-bold whitespace-nowrap ${isTorigami ? 'text-rose-400' : 'text-emerald-300'}">${on ? payout.toLocaleString() : '-'}</td>
+          </tr>
+        `;
+      }).join('');
     }
 
     // =========================================================================
