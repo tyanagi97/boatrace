@@ -295,6 +295,7 @@
       </div>
       <div class="space-y-1">
         <p id="loadingTitle" class="text-sm font-extrabold text-sky-300">全6艇データ照合＆1マーク展開シミュレーション中...</p>
+        <p id="loadingTimer" class="text-xs font-mono font-bold text-slate-300">経過 0秒</p>
         <p class="text-xs text-slate-400">2027年前期新級別・賞金ランク・F休み・水面バイアスを解析しています</p>
       </div>
     </div>
@@ -423,6 +424,15 @@
             <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite（軽量・回数制限に強い）</option>
             <option value="gemini-2.5-flash">gemini-2.5-flash（旧モデル・既存ユーザー向け）</option>
           </select>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">分析スピード（AIが考える時間）</label>
+          <select id="speedSelect" class="w-full rounded-xl bg-navy-950 border border-slate-700 text-white px-3 py-2.5 focus:outline-none focus:border-sky-400">
+            <option value="low">⚡ 速い（おすすめ・待ち時間が短い）</option>
+            <option value="medium">標準（モデルの初期設定）</option>
+            <option value="high">じっくり（時間はかかるが深く考える）</option>
+          </select>
+          <p class="text-[10px] text-slate-500 mt-1">遅いと感じたら「速い」に。予想が浅いと感じたら「標準」に戻してください。</p>
         </div>
       </div>
       <div class="flex justify-end gap-2 pt-2">
@@ -789,6 +799,7 @@
       currentPhase: 1,
       apiKey: localStorage.getItem('br_gemini_api_key') || '',
       model: defaultModel,
+      speed: localStorage.getItem('br_speed') || 'low',
       images: { 1: [], 2: [], 3: [] }, // { id, base64, mimeType, dataUrl, name }
       memos: { 1: '', 2: '', 3: '' },
       reports: { 1: null, 2: null, 3: null },
@@ -878,6 +889,7 @@
         modelSelect.appendChild(opt);
       }
       modelSelect.value = appState.model;
+      document.getElementById('speedSelect').value = appState.speed;
       document.getElementById('activeModelBadge').textContent = appState.model;
       const dot = document.getElementById('apiStatusDot');
       dot.className = `w-2 h-2 rounded-full ${appState.apiKey ? 'bg-emerald-400' : 'bg-amber-400'}`;
@@ -886,6 +898,8 @@
     function saveSettings() {
       const key = document.getElementById('apiKeyInput').value.trim();
       const model = document.getElementById('modelSelect').value;
+      appState.speed = document.getElementById('speedSelect').value;
+      try { localStorage.setItem('br_speed', appState.speed); } catch (e) {}
       appState.apiKey = key;
       appState.model = model;
       try {
@@ -1317,6 +1331,10 @@ ${fill(pr.p3)}`;
       document.getElementById('loadingTitle').textContent = PHASE_CONFIG[phase].loadingTitle;
       loadingCard.classList.remove('hidden');
       loadingCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const t0 = Date.now();
+      const timerEl = document.getElementById('loadingTimer');
+      timerEl.textContent = '経過 0秒';
+      const timerId = setInterval(() => { timerEl.textContent = `経過 ${Math.floor((Date.now() - t0) / 1000)}秒`; }, 1000);
 
       try {
         const parts = [
@@ -1326,31 +1344,52 @@ ${fill(pr.p3)}`;
         const legacySchema = getResponseSchema(phase);
         const jsonSchema = toJsonSchema(legacySchema);
         // Gemini APIの書き方の違いに備え、新しい形式から順に試す
-        const variants = [
+        let variants = [
           { name: 'responseFormat', gen: { responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: jsonSchema } } } },
           { name: 'responseJsonSchema', gen: { responseMimeType: 'application/json', responseJsonSchema: jsonSchema } },
           { name: 'responseSchema', gen: { responseMimeType: 'application/json', responseSchema: legacySchema } },
           { name: 'promptOnly', gen: null }
         ];
+        // 前回うまくいった送り方を最初に試す（無駄な往復を減らす）
+        const okVariant = localStorage.getItem('br_ok_variant');
+        if (okVariant) variants = [...variants.filter(v => v.name === okVariant), ...variants.filter(v => v.name !== okVariant)];
+        // AIの「考える量」（速さ優先なら少なめ）
+        const thinkKey = `br_nothink_${appState.model}`;
+        let useThink = appState.speed !== 'medium' && !localStorage.getItem(thinkKey);
+        const thinkCfg = () => {
+          if (!useThink) return null;
+          if (/gemini-2\./.test(appState.model)) return { thinkingBudget: appState.speed === 'low' ? 1024 : 8192 };
+          return { thinkingLevel: appState.speed };
+        };
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${appState.model}:generateContent?key=${encodeURIComponent(appState.apiKey)}`;
         let data = null;
         let lastErr = null;
-        for (const v of variants) {
+        for (let vi = 0; vi < variants.length; vi++) {
+          const v = variants[vi];
           const vParts = v.gen ? parts : [
             { text: parts[0].text + '\n\n【出力JSONの形式（このキー構成で、JSONだけを返す）】\n' + JSON.stringify(jsonSchema) },
             ...parts.slice(1)
           ];
           const payload = { contents: [{ role: 'user', parts: vParts }] };
-          if (v.gen) payload.generationConfig = v.gen;
+          const tc = thinkCfg();
+          if (v.gen || tc) payload.generationConfig = { ...(v.gen || {}), ...(tc ? { thinkingConfig: tc } : {}) };
           try {
             data = await fetchWithRetry(url, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(payload)
             });
+            try { localStorage.setItem('br_ok_variant', v.name); } catch (e) {}
             break;
           } catch (e) {
             lastErr = e;
+            // 「考える量」の指定に未対応のモデルなら、指定を外して同じ形式でやり直す
+            if (useThink && /thinking/i.test(e.message)) {
+              useThink = false;
+              try { localStorage.setItem(thinkKey, '1'); } catch (x) {}
+              vi--;
+              continue;
+            }
             // APIキー・利用上限・モデル名の問題は書き方を変えても直らないので即終了
             if (/API key|API_KEY|PERMISSION|quota|RESOURCE_EXHAUSTED|is not found|not supported for generateContent|タイムアウト|回数制限|混雑|通信|［429］|［5\d\d］/i.test(e.message)) throw e;
             console.warn(`形式 ${v.name} で失敗:`, e.message);
@@ -1376,12 +1415,13 @@ ${fill(pr.p3)}`;
           appState.races[appState.currentRaceId] = { ...(appState.races[appState.currentRaceId] || {}), done: true };
         }
         saveCurrentRace();
-        showToast(`フェーズ${phase}の分析が完了しました`, 'success');
+        showToast(`フェーズ${phase}の分析が完了しました（${Math.round((Date.now() - t0) / 1000)}秒）`, 'success');
 
       } catch (err) {
         console.error(err);
         showToast(`エラー: ${err.message}`, 'error');
       } finally {
+        clearInterval(timerId);
         btn.disabled = false;
         appState.busy = false;
         btn.classList.remove('opacity-50', 'cursor-not-allowed');
