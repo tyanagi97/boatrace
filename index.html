@@ -114,7 +114,7 @@
         <button onclick="downloadSelfHtml()" title="このアプリ(HTML)を保存" class="hidden sm:inline-flex p-2 rounded-xl bg-navy-800 hover:bg-navy-700 active:scale-95 text-emerald-300 border border-emerald-500/25 transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
         </button>
-        <button onclick="openModal('resetModal')" title="新規レースリセット" class="p-2 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 active:scale-95 text-rose-300 border border-rose-500/30 transition">
+        <button onclick="openModal('resetModal')" title="このレースを削除" class="p-2 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 active:scale-95 text-rose-300 border border-rose-500/30 transition">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
         </button>
       </div>
@@ -138,6 +138,14 @@
 
   <!-- メインコンテンツ -->
   <main class="flex-1 w-full max-w-3xl mx-auto px-3 pt-3 space-y-4">
+
+    <!-- 進行中レースの切り替え（複数レースを並行して予想できる） -->
+    <div class="rounded-2xl bg-navy-900 border border-slate-800 p-2 flex items-center gap-2">
+      <span class="text-[11px] font-bold text-slate-400 shrink-0 pl-1">レース</span>
+      <select id="raceSwitcher" onchange="switchRace(this.value)"
+        class="flex-1 min-w-0 rounded-xl bg-navy-950 border border-slate-700 text-white text-base sm:text-sm px-2.5 py-2 focus:outline-none focus:border-sky-400"></select>
+      <button onclick="newRace()" class="shrink-0 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-95 text-white text-xs font-extrabold">＋新規</button>
+    </div>
 
     <!-- フェーズ切り替えタブ -->
     <nav class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-navy-900 border border-slate-800 shadow-inner">
@@ -309,7 +317,7 @@
             <h3 class="text-sm sm:text-base font-extrabold text-emerald-400 flex items-center gap-1.5">
               <span>💰 資金配分シミュレーター（最大<span class="maxPtsLabel">10</span>点）</span>
             </h3>
-            <p class="text-[11px] text-slate-400">AI抽出買い目の確率・オッズから最適配分とトリガミを自動計算</p>
+            <p class="text-[11px] text-slate-400">オッズ✎の数字はタップで修正できます（投資・払戻は円）</p>
           </div>
           <div id="synthOddsBadge" class="px-3 py-1 rounded-xl bg-navy-950 border border-slate-700 text-xs font-mono">
             合成オッズ: <span class="font-bold text-amber-300">-</span>
@@ -323,9 +331,9 @@
             <div class="flex items-center gap-1.5">
               <input type="number" id="simBudget" value="6000" step="100" min="100" oninput="recalcSimulation()"
                 class="w-full rounded-xl bg-navy-950 border border-slate-700 text-white font-mono font-bold text-sm px-3 py-2 focus:outline-none focus:border-emerald-400">
-              <button onclick="setSimBudget(3000)" class="px-2.5 py-2 rounded-xl bg-navy-800 text-xs font-mono text-slate-300 hover:bg-navy-700">3千</button>
-              <button onclick="setSimBudget(6000)" class="px-2.5 py-2 rounded-xl bg-navy-800 text-xs font-mono text-slate-300 hover:bg-navy-700">6千</button>
-              <button onclick="setSimBudget(10000)" class="px-2.5 py-2 rounded-xl bg-navy-800 text-xs font-mono text-slate-300 hover:bg-navy-700">1万</button>
+              <button onclick="setSimBudget(3000)" class="shrink-0 whitespace-nowrap px-2 py-2 rounded-xl bg-navy-800 text-xs font-mono text-slate-300 hover:bg-navy-700">3千</button>
+              <button onclick="setSimBudget(6000)" class="shrink-0 whitespace-nowrap px-2 py-2 rounded-xl bg-navy-800 text-xs font-mono text-slate-300 hover:bg-navy-700">6千</button>
+              <button onclick="setSimBudget(10000)" class="shrink-0 whitespace-nowrap px-2 py-2 rounded-xl bg-navy-800 text-xs font-mono text-slate-300 hover:bg-navy-700">1万</button>
             </div>
           </div>
           <div>
@@ -349,12 +357,12 @@
           <table class="w-full text-left border-collapse text-xs">
             <thead>
               <tr class="bg-navy-950 text-slate-400 border-b border-slate-700">
-                <th class="py-2 px-2.5">買い目</th>
-                <th class="py-2 px-2 text-right">確率</th>
-                <th class="py-2 px-2 text-right">オッズ(編集可)</th>
-                <th class="py-2 px-2 text-right">期待値</th>
-                <th class="py-2 px-2 text-right">投資額</th>
-                <th class="py-2 px-2.5 text-right">想定払戻</th>
+                <th class="py-2 px-1.5 font-normal">買い目</th>
+                <th class="py-2 px-1 text-right font-normal">確率</th>
+                <th class="py-2 px-1 text-right font-normal">ｵｯｽﾞ✎</th>
+                <th class="py-2 px-1 text-right font-normal">期待値</th>
+                <th class="py-2 px-1 text-right font-normal">投資</th>
+                <th class="py-2 px-1.5 text-right font-normal">払戻</th>
               </tr>
             </thead>
             <tbody id="simTableBody" class="divide-y divide-slate-800 bg-navy-900/50 font-mono"></tbody>
@@ -437,8 +445,8 @@
   <!-- 3. 新規レースリセット確認モーダル -->
   <div id="resetModal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="glass-card w-full max-w-sm rounded-2xl p-5 space-y-4 border border-rose-500/30">
-      <h3 class="text-base font-extrabold text-white">🔄 新規レースリセット</h3>
-      <p class="text-xs text-slate-300 leading-relaxed">現在の画像・展示前ロックデータ・分析レポートをすべてクリアして、新しいレースの予想を開始しますか？</p>
+      <h3 class="text-base font-extrabold text-white">🗑 このレースを削除</h3>
+      <p class="text-xs text-slate-300 leading-relaxed">今表示しているレースの画像・メモ・分析レポートを一覧から削除します。投票履歴（回収率）の記録は残ります。<br>別のレースを始めるだけなら、上の「＋新規」を使ってください。</p>
       <div class="flex justify-end gap-2">
         <button onclick="closeModal('resetModal')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">戻る</button>
         <button onclick="resetAllRaceData()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold">リセット実行</button>
@@ -781,7 +789,10 @@
       maxPoints: loadMaxPoints(),
       prompts: loadPrompts(),
       simStakes: [],
-      currentRaceId: null
+      currentRaceId: null,
+      races: {},        // 進行中レースの保存先（画像以外）
+      raceImages: {},   // 画像は容量が大きいので起動中のメモリだけに保持
+      busy: false
     };
 
     const MAX_IMAGES = 6;
@@ -915,6 +926,10 @@
       }
 
       renderThumbnails();
+      if (appState.currentRaceId && appState.races[appState.currentRaceId]) {
+        appState.races[appState.currentRaceId].phase = phase;
+        persistRaces();
+      }
 
       if (appState.reports[phase]) {
         renderStructuredReport(phase, appState.reports[phase]);
@@ -1214,6 +1229,7 @@ ${fill(pr.p3)}`;
       }
 
       btn.disabled = true;
+      appState.busy = true;
       btn.classList.add('opacity-50', 'cursor-not-allowed');
       document.getElementById('loadingTitle').textContent = PHASE_CONFIG[phase].loadingTitle;
       loadingCard.classList.remove('hidden');
@@ -1268,14 +1284,15 @@ ${fill(pr.p3)}`;
         // フェーズ1ならロック保存
         if (phase === 1) {
           appState.lockedPhase1Summary = `${parsed.raceHeader}｜確度:${parsed.confidenceLevel}｜暫定:${parsed.provisionalSummary}｜進入:${parsed.expectedEntry}`;
-          const lockBadge = document.getElementById('lockStatusBadge');
-          lockBadge.className = 'px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1 font-bold';
-          lockBadge.innerHTML = '<span>🔒 展示前ロック済</span>';
+          updateLockBadge();
         }
 
-        if (phase === 1 && !appState.currentRaceId) appState.currentRaceId = `r${Date.now()}`;
         renderStructuredReport(phase, parsed);
-        if (phase === 3) appendRecordBox(saveRaceRecord(parsed));
+        if (phase === 3) {
+          appendRecordBox(saveRaceRecord(parsed));
+          appState.races[appState.currentRaceId] = { ...(appState.races[appState.currentRaceId] || {}), done: true };
+        }
+        saveCurrentRace();
         showToast(`フェーズ${phase}の分析が完了しました`, 'success');
 
       } catch (err) {
@@ -1283,6 +1300,7 @@ ${fill(pr.p3)}`;
         showToast(`エラー: ${err.message}`, 'error');
       } finally {
         btn.disabled = false;
+        appState.busy = false;
         btn.classList.remove('opacity-50', 'cursor-not-allowed');
         loadingCard.classList.add('hidden');
       }
@@ -1616,7 +1634,7 @@ ${fill(pr.p3)}`;
       // "1-2-3" や "1-23-234" などの買い目表記を枠番カラーバッジ化
       return escapeHtml(text).replace(/\b([1-6](?:-[1-6]{1,4}){2})\b/g, (match) => {
         const parts = match.split('-');
-        return `<span class="inline-flex items-center gap-0.5 font-mono font-extrabold bg-navy-950/90 px-1.5 py-0.5 rounded-md border border-slate-700">${
+        return `<span class="inline-flex items-center gap-0.5 font-mono font-extrabold bg-navy-950/90 px-1 py-0.5 rounded-md border border-slate-700 whitespace-nowrap">${
           parts.map(grp => grp.split('').map(n => `<span class="inline-flex items-center justify-center w-4 h-4 text-[10px] rounded boat-badge-${n}">${n}</span>`).join('')
         ).join('<span class="text-slate-500 text-[10px] mx-0.5">-</span>')
         }</span>`;
@@ -1679,19 +1697,20 @@ ${fill(pr.p3)}`;
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr class="bg-navy-950 text-slate-400 border-b border-slate-700">
-                    <th class="py-2 px-2.5 w-16">区分</th>
-                    <th class="py-2 px-2 text-center w-14">確率</th>
-                    <th class="py-2 px-2">1マーク攻防・決まり手予測</th>
-                    <th class="py-2 px-2.5 w-28">1-2-3着候補</th>
+                    <th class="py-2 px-2">区分</th>
+                    <th class="py-2 px-1.5 text-center">確率</th>
+                    <th class="py-2 px-2">1-2-3着候補</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800 bg-navy-900/50">
                   ${(data.scenarios || []).map(sc => `
                     <tr>
-                      <td class="py-2 px-2.5 font-bold text-white whitespace-nowrap">${escapeHtml(sc.label)}</td>
-                      <td class="py-2 px-2 text-center font-mono font-extrabold text-sky-300">${sc.prob}%</td>
-                      <td class="py-2 px-2 text-slate-200">${escapeHtml(sc.description)}</td>
-                      <td class="py-2 px-2.5 whitespace-nowrap">${formatComboBadges(sc.combos)}</td>
+                      <td class="pt-2 px-2 font-bold text-white">${escapeHtml(sc.label)}</td>
+                      <td class="pt-2 px-1.5 text-center font-mono font-extrabold text-sky-300 whitespace-nowrap">${sc.prob}%</td>
+                      <td class="pt-2 px-2 leading-7">${formatComboBadges(sc.combos)}</td>
+                    </tr>
+                    <tr class="!border-t-0">
+                      <td colspan="3" class="pb-2 pt-1 px-2 text-slate-300 text-[11px] leading-snug">${escapeHtml(sc.description)}</td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -1706,25 +1725,26 @@ ${fill(pr.p3)}`;
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr class="bg-navy-950 text-slate-400 border-b border-slate-700">
-                    <th class="py-2 px-2 text-center w-10">枠</th>
-                    <th class="py-2 px-2 whitespace-nowrap">選手名（級別）</th>
-                    <th class="py-2 px-1.5 text-center">総合</th>
-                    <th class="py-2 px-1.5 text-center">1着</th>
-                    <th class="py-2 px-1.5 text-center">2･3着</th>
-                    <th class="py-2 px-2.5 min-w-[210px]">寸評（実績・ST・モーター・DB照合）</th>
+                    <th class="py-2 px-1.5 text-center">枠</th>
+                    <th class="py-2 px-1.5">選手名</th>
+                    <th class="py-2 px-1 text-center">総合</th>
+                    <th class="py-2 px-1 text-center">1着</th>
+                    <th class="py-2 px-1 text-center">2･3着</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800 bg-navy-900/50">
                   ${(data.boats || []).map(b => `
                     <tr>
-                      <td class="py-2 px-2 text-center">
+                      <td class="pt-2 px-1.5 text-center">
                         <span class="inline-flex items-center justify-center w-6 h-6 rounded-md font-mono font-extrabold text-xs boat-badge-${b.boatNum}">${b.boatNum}</span>
                       </td>
-                      <td class="py-2 px-2 font-bold text-white whitespace-nowrap">${escapeHtml(b.racerName)}</td>
-                      <td class="py-2 px-1.5 text-center">${gradeBadge(b.overallGrade)}</td>
-                      <td class="py-2 px-1.5 text-center">${gradeBadge(b.winGrade)}</td>
-                      <td class="py-2 px-1.5 text-center">${gradeBadge(b.placeGrade)}</td>
-                      <td class="py-2 px-2.5 text-slate-200 leading-snug">${escapeHtml(b.comment)}</td>
+                      <td class="pt-2 px-1.5 font-bold text-white">${escapeHtml(b.racerName)}</td>
+                      <td class="pt-2 px-1 text-center">${gradeBadge(b.overallGrade)}</td>
+                      <td class="pt-2 px-1 text-center">${gradeBadge(b.winGrade)}</td>
+                      <td class="pt-2 px-1 text-center">${gradeBadge(b.placeGrade)}</td>
+                    </tr>
+                    <tr class="!border-t-0">
+                      <td colspan="5" class="pb-2 pt-1 px-2 text-slate-300 text-[11px] leading-snug">${escapeHtml(b.comment)}</td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -1782,12 +1802,11 @@ ${fill(pr.p3)}`;
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr class="bg-navy-950 text-slate-400 border-b border-slate-700">
-                    <th class="py-2 px-2.5">買い目</th>
-                    <th class="py-2 px-2 text-right">推定的中率</th>
-                    <th class="py-2 px-2 text-right">損益分岐</th>
-                    <th class="py-2 px-2 text-right">実オッズ</th>
-                    <th class="py-2 px-2 text-right">期待値</th>
-                    <th class="py-2 px-2.5">展開根拠</th>
+                    <th class="py-2 px-1.5">買い目</th>
+                    <th class="py-2 px-1 text-right">的中率</th>
+                    <th class="py-2 px-1 text-right">分岐</th>
+                    <th class="py-2 px-1 text-right">実ｵｯｽﾞ</th>
+                    <th class="py-2 px-1.5 text-right">期待値</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800 bg-navy-900/50 font-mono">
@@ -1797,12 +1816,14 @@ ${fill(pr.p3)}`;
                     const evColor = hasOdds ? (parseFloat(evVal) >= 1.15 ? 'text-emerald-400 font-extrabold' : (parseFloat(evVal) >= 1.0 ? 'text-sky-300 font-bold' : 'text-rose-400')) : 'text-slate-400';
                     return `
                       <tr>
-                        <td class="py-2 px-2.5 whitespace-nowrap">${formatComboBadges(bet.combo)}</td>
-                        <td class="py-2 px-2 text-right text-white font-bold">${bet.prob}%</td>
-                        <td class="py-2 px-2 text-right text-amber-300">${Number(bet.breakEvenOdds).toFixed(1)}倍</td>
-                        <td class="py-2 px-2 text-right text-slate-200">${hasOdds ? Number(bet.actualOdds).toFixed(1) + '倍' : '-'}</td>
-                        <td class="py-2 px-2 text-right ${evColor}">${evVal}</td>
-                        <td class="py-2 px-2.5 font-sans text-slate-300">${escapeHtml(bet.note)}</td>
+                        <td class="pt-2 px-1.5 whitespace-nowrap">${formatComboBadges(bet.combo)}</td>
+                        <td class="pt-2 px-1 text-right text-white font-bold">${bet.prob}%</td>
+                        <td class="pt-2 px-1 text-right text-amber-300">${Number(bet.breakEvenOdds).toFixed(1)}</td>
+                        <td class="pt-2 px-1 text-right text-slate-200">${hasOdds ? Number(bet.actualOdds).toFixed(1) : '-'}</td>
+                        <td class="pt-2 px-1.5 text-right ${evColor}">${evVal}</td>
+                      </tr>
+                      <tr class="!border-t-0">
+                        <td colspan="5" class="pb-2 pt-1 px-2 font-sans text-[11px] text-slate-300 leading-snug">${escapeHtml(bet.note)}</td>
                       </tr>
                     `;
                   }).join('')}
@@ -1892,10 +1913,12 @@ ${fill(pr.p3)}`;
     // 7. 資金配分シミュレーター（均等・払戻均等・期待値傾斜＆トリガミ警告）
     // =========================================================================
     function initSimulatorFromBets(bets) {
+      // 手入力したオッズは、同じ買い目なら引き継ぐ（レース切り替え時に消えないように）
+      const prevOdds = Object.fromEntries((appState.simBets || []).map(x => [x.combo, x.odds]));
       appState.simBets = bets.map(b => ({
         combo: b.combo,
         prob: Number(b.prob) || 10,
-        odds: (b.actualOdds && b.actualOdds > 0) ? Number(b.actualOdds) : Number(b.breakEvenOdds) || 10.0
+        odds: (b.actualOdds && b.actualOdds > 0) ? Number(b.actualOdds) : (prevOdds[b.combo] || Number(b.breakEvenOdds) || 10.0)
       }));
       document.getElementById('simBudget').value = document.getElementById('budgetInput').value || 6000;
       recalcSimulation();
@@ -1925,6 +1948,7 @@ ${fill(pr.p3)}`;
       if (!isNaN(num) && num > 0) {
         appState.simBets[index].odds = num;
         recalcSimulation();
+        saveCurrentRace();
       }
     }
 
@@ -1991,17 +2015,15 @@ ${fill(pr.p3)}`;
 
         return `
           <tr>
-            <td class="py-2 px-2.5 whitespace-nowrap">${formatComboBadges(b.combo)}</td>
-            <td class="py-2 px-2 text-right text-slate-300">${b.prob}%</td>
-            <td class="py-2 px-2 text-right">
-              <input type="number" step="0.1" min="1.0" value="${b.odds.toFixed(1)}" onchange="updateSimOdds(${idx}, this.value)"
-                class="w-16 text-right rounded bg-navy-950 border border-slate-700 px-1.5 py-0.5 text-amber-300 font-bold focus:outline-none focus:border-sky-400">
+            <td class="py-2 px-1.5 whitespace-nowrap">${formatComboBadges(b.combo)}</td>
+            <td class="py-2 px-1 text-right text-slate-300 whitespace-nowrap">${b.prob}%</td>
+            <td class="py-2 px-1 text-right">
+              <input type="text" inputmode="decimal" value="${b.odds.toFixed(1)}" onchange="updateSimOdds(${idx}, this.value)"
+                class="w-14 text-right rounded bg-navy-950 border border-slate-700 px-1 py-0.5 text-amber-300 font-bold focus:outline-none focus:border-sky-400">
             </td>
-            <td class="py-2 px-2 text-right ${Number(ev) >= 1.15 ? 'text-emerald-400 font-bold' : 'text-slate-300'}">${ev}</td>
-            <td class="py-2 px-2 text-right font-bold text-white">${stake.toLocaleString()}円</td>
-            <td class="py-2 px-2.5 text-right font-bold ${isTorigami ? 'text-rose-400' : 'text-emerald-300'}">
-              ${payout.toLocaleString()}円
-            </td>
+            <td class="py-2 px-1 text-right ${Number(ev) >= 1.15 ? 'text-emerald-400 font-bold' : 'text-slate-300'}">${ev}</td>
+            <td class="py-2 px-1 text-right font-bold text-white whitespace-nowrap">${stake.toLocaleString()}</td>
+            <td class="py-2 px-1.5 text-right font-bold whitespace-nowrap ${isTorigami ? 'text-rose-400' : 'text-emerald-300'}">${payout.toLocaleString()}</td>
           </tr>
         `;
       }).join('');
@@ -2119,25 +2141,133 @@ ${fill(pr.p3)}`;
       }
     }
 
-    function resetAllRaceData() {
-      appState.images = { 1: [], 2: [], 3: [] };
-      appState.memos = { 1: '', 2: '', 3: '' };
-      appState.reports = { 1: null, 2: null, 3: null };
-      appState.lockedPhase1Summary = null;
-      appState.currentRaceId = null;
-      appState.simBets = [];
-
-      document.getElementById('stadiumSelect').value = '';
-      document.getElementById('raceNumSelect').value = '';
-      document.getElementById('memoInput').value = '';
-
+    // =========================================================================
+    // 9. 複数レースの並行管理（進行中レースの保存・切り替え）
+    // =========================================================================
+    function updateLockBadge() {
       const lockBadge = document.getElementById('lockStatusBadge');
-      lockBadge.className = 'px-2 py-0.5 rounded-md bg-slate-800 text-slate-400 flex items-center gap-1';
-      lockBadge.innerHTML = '<span>🔓 展示前未ロック</span>';
+      if (appState.lockedPhase1Summary) {
+        lockBadge.className = 'px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1 font-bold';
+        lockBadge.innerHTML = '<span>🔒 展示前ロック済</span>';
+      } else {
+        lockBadge.className = 'px-2 py-0.5 rounded-md bg-slate-800 text-slate-400 flex items-center gap-1';
+        lockBadge.innerHTML = '<span>🔓 展示前未ロック</span>';
+      }
+    }
 
+    function persistRaces() {
+      try { localStorage.setItem('br_races', JSON.stringify(appState.races)); localStorage.setItem('br_current_race', appState.currentRaceId || ''); }
+      catch (e) { /* 容量不足などで保存できなくても起動中は有効 */ }
+    }
+
+    // 今の画面の状態を、現在のレースとして保存
+    function saveCurrentRace() {
+      const id = appState.currentRaceId;
+      if (!id) return;
+      appState.memos[appState.currentPhase] = document.getElementById('memoInput').value;
+      const prev = appState.races[id] || {};
+      appState.races[id] = {
+        id,
+        createdAt: prev.createdAt || Date.now(),
+        done: !!prev.done,
+        phase: appState.currentPhase,
+        stadium: document.getElementById('stadiumSelect').value,
+        raceNum: document.getElementById('raceNumSelect').value,
+        budget: document.getElementById('budgetInput').value,
+        memos: { ...appState.memos },
+        reports: { ...appState.reports },
+        lockedPhase1Summary: appState.lockedPhase1Summary,
+        simBets: appState.simBets,
+        simStakes: appState.simStakes
+      };
+      appState.raceImages[id] = appState.images;
+      persistRaces();
+      renderRaceSwitcher();
+    }
+
+    function raceLabel(r) {
+      const title = recTitle({ venue: r.stadium || '', raceNum: r.raceNum || '', race: (r.reports && r.reports[1] && r.reports[1].raceHeader) || '' });
+      const name = title === '（レース名なし）' ? '場・R未設定' : title;
+      const rep = r.reports || {};
+      const step = r.done ? '✅結果済' : rep[2] ? '展示後済' : rep[1] ? '展示前済' : '未分析';
+      const t = new Date(r.createdAt || Date.now());
+      return `${name}｜${step}｜${t.getMonth() + 1}/${t.getDate()} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function renderRaceSwitcher() {
+      const sel = document.getElementById('raceSwitcher');
+      const list = Object.values(appState.races).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      sel.innerHTML = list.map(r => `<option value="${r.id}" ${r.id === appState.currentRaceId ? 'selected' : ''}>${escapeHtml(raceLabel(r))}</option>`).join('');
+    }
+
+    function loadRace(id) {
+      const r = appState.races[id];
+      if (!r) return;
+      appState.currentRaceId = id;
+      appState.memos = { 1: '', 2: '', 3: '', ...(r.memos || {}) };
+      appState.reports = { 1: null, 2: null, 3: null, ...(r.reports || {}) };
+      appState.lockedPhase1Summary = r.lockedPhase1Summary || null;
+      appState.simBets = r.simBets || [];
+      appState.simStakes = r.simStakes || [];
+      appState.images = appState.raceImages[id] || { 1: [], 2: [], 3: [] };
+      document.getElementById('stadiumSelect').value = r.stadium || '';
+      document.getElementById('raceNumSelect').value = r.raceNum || '';
+      document.getElementById('budgetInput').value = r.budget || 6000;
+      document.getElementById('memoInput').value = appState.memos[r.phase || 1] || '';
+      updateLockBadge();
+      appState.currentPhase = r.phase || 1;   // switchPhaseでメモを上書きしないよう先に合わせる
+      switchPhase(appState.currentPhase);
+      renderRaceSwitcher();
+      persistRaces();
+    }
+
+    function switchRace(id) {
+      if (appState.busy) {
+        showToast('分析中は切り替えられません。終わるまでお待ちください', 'warn');
+        renderRaceSwitcher();
+        return;
+      }
+      if (id === appState.currentRaceId) return;
+      saveCurrentRace();
+      loadRace(id);
+      showToast('レースを切り替えました', 'info');
+    }
+
+    function newRace() {
+      if (appState.busy) { showToast('分析中は新規レースを作れません', 'warn'); return; }
+      saveCurrentRace();
+      const id = `r${Date.now()}`;
+      appState.races[id] = { id, createdAt: Date.now(), phase: 1, stadium: '', raceNum: '', budget: document.getElementById('budgetInput').value || 6000, memos: {}, reports: {}, lockedPhase1Summary: null, simBets: [], simStakes: [] };
+      appState.raceImages[id] = { 1: [], 2: [], 3: [] };
+      loadRace(id);
+      showToast('新しいレースを作りました（前のレースは上の一覧から戻れます）', 'success');
+    }
+
+    // ヘッダーのリセット＝今のレースを一覧から削除
+    function resetAllRaceData() {
+      if (appState.busy) { showToast('分析中は削除できません', 'warn'); return; }
+      const id = appState.currentRaceId;
+      delete appState.races[id];
+      delete appState.raceImages[id];
       closeModal('resetModal');
-      switchPhase(1);
-      showToast('新規レース用にリセットしました', 'info');
+      const rest = Object.values(appState.races).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      if (rest.length) loadRace(rest[0].id);
+      else { appState.currentRaceId = null; newRace(); }
+      persistRaces();
+      showToast('このレースを一覧から削除しました（履歴の記録は残ります）', 'info');
+    }
+
+    // 完了から3日以上たったレースは一覧から自動で外す
+    function loadRacesFromStorage() {
+      try { appState.races = JSON.parse(localStorage.getItem('br_races') || '{}') || {}; } catch (e) { appState.races = {}; }
+      const limit = Date.now() - 3 * 24 * 60 * 60 * 1000;
+      Object.values(appState.races).forEach(r => { if (r.done && (r.createdAt || 0) < limit) delete appState.races[r.id]; });
+      const cur = localStorage.getItem('br_current_race');
+      if (cur && appState.races[cur]) loadRace(cur);
+      else {
+        const list = Object.values(appState.races).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        if (list.length) loadRace(list[0].id); else newRace();
+      }
     }
 
     function init() {
@@ -2145,6 +2275,9 @@ ${fill(pr.p3)}`;
       updateMaxPointsLabels();
       setupDropZone();
       switchPhase(1);
+      loadRacesFromStorage();
+      ['stadiumSelect', 'raceNumSelect', 'budgetInput', 'memoInput'].forEach(id =>
+        document.getElementById(id).addEventListener('change', saveCurrentRace));
     }
     document.addEventListener('DOMContentLoaded', init);
 
