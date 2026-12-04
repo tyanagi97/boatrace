@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GIRLS KEIRIN ANALYST</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--card2:#20242d;--line:#2c313c;--tx:#e8eaf0;--sub:#9aa2b1;--pk:#ff5c93;--pk2:#ff8db5;--gd:#ffcc4d;--gr:#3ddc97;--rd:#ff6b6b;--bl:#5aa9ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:15px;line-height:1.55;padding-bottom:80px}
+header{position:sticky;top:0;z-index:10;background:linear-gradient(90deg,#2a0f1d,#141720);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;align-items:center;justify-content:space-between}
+header h1{font-size:16px;margin:0;letter-spacing:.06em}
+header h1 span{color:var(--pk)}
+nav{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:#12141a;border-bottom:1px solid var(--line);position:sticky;top:45px;z-index:9}
+nav button{flex:0 0 auto;background:var(--card2);color:var(--sub);border:1px solid var(--line);border-radius:18px;padding:6px 12px;font-size:13px}
+nav button.on{background:var(--pk);color:#fff;border-color:var(--pk)}
+main{padding:12px;max-width:900px;margin:0 auto}
+.tab{display:none}.tab.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.card h2{font-size:15px;margin:0 0 10px;color:var(--pk2)}
+.card h3{font-size:14px;margin:14px 0 6px;color:var(--gd)}
+label{display:block;font-size:12px;color:var(--sub);margin:8px 0 3px}
+input,select,textarea{width:100%;background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:9px;font-size:16px;font-family:inherit}
+textarea{min-height:120px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.btn{display:block;width:100%;border:0;border-radius:10px;padding:13px;font-size:16px;font-weight:700;margin-top:10px;background:var(--pk);color:#fff}
+.btn.sub{background:var(--card2);color:var(--tx);border:1px solid var(--line);font-weight:500}
+.btn.sm{display:inline-block;width:auto;padding:7px 12px;font-size:13px;margin:4px 4px 0 0}
+.note{font-size:12px;color:var(--sub)}
+.warn{background:#3a1d1d;border:1px solid #6b2b2b;color:#ffc9c9;border-radius:8px;padding:10px;font-size:13px;margin:8px 0}
+.ok{background:#173326;border:1px solid #275c43;color:#c8f5de;border-radius:8px;padding:10px;font-size:13px;margin:8px 0}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:6px 5px;text-align:center;white-space:nowrap}
+th{color:var(--sub);font-weight:500;background:#1c2028;position:sticky;top:0}
+td.l{text-align:left;white-space:normal;min-width:220px}
+.pt input,.pt select{padding:6px 4px;font-size:14px;min-width:46px;text-align:center}
+.pt input.nm{min-width:96px;text-align:left}
+.pt input.cm{min-width:180px;text-align:left}
+.pt input.rc{min-width:90px}
+.car{display:inline-block;width:24px;height:24px;line-height:24px;border-radius:5px;font-weight:700;font-size:13px;text-align:center}
+.c1{background:#fff;color:#000}.c2{background:#111;color:#fff;border:1px solid #666}.c3{background:#e53935;color:#fff}.c4{background:#1e63d6;color:#fff}.c5{background:#f6d32d;color:#000}.c6{background:#2e9d4a;color:#fff}.c7{background:#f08c1a;color:#fff}
+.badge{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;margin:1px 2px}
+.b-on{background:#4a1630;color:#ffb3cf;border:1px solid #7d2550}
+.b-off{background:#22262e;color:#6f7685;border:1px solid var(--line)}
+.trg{padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.trg:last-child{border:0}
+.bar{height:16px;border-radius:4px;background:var(--card2);overflow:hidden;display:flex;margin:6px 0}
+.bar div{height:100%;font-size:10px;color:#000;text-align:center;line-height:16px;white-space:nowrap;overflow:hidden}
+.pick{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
+.pick.hon{border-left:4px solid var(--bl)}
+.pick.ana{border-left:4px solid var(--gd)}
+.pick.ng{opacity:.45}
+.combo{font-size:20px;font-weight:800;letter-spacing:.04em}
+.pick .meta{font-size:12px;color:var(--sub);margin-top:4px}
+.pick .odd{display:flex;gap:6px;align-items:center;margin-top:6px}
+.pick .odd input{width:110px;padding:6px}
+.ev{font-weight:700}
+.ev.g{color:var(--gr)}.ev.y{color:var(--gd)}.ev.r{color:var(--rd)}
+.rank{font-size:30px;font-weight:900;text-align:center;padding:8px;border-radius:10px;margin:6px 0}
+.rk-SS{background:linear-gradient(90deg,#ff3d7f,#ffb13d);color:#fff}
+.rk-S{background:#ff5c93;color:#fff}
+.rk-A{background:#3d7dff;color:#fff}
+.rk-見送り{background:#3a3f4b;color:#cfd3db}
+.rk-暫定{background:#2b3140;color:#ffcc4d;font-size:20px}
+.cand td{font-size:13px}
+.cand input{width:78px;padding:5px;font-size:14px}
+.chk{width:22px;height:22px}
+pre.out{white-space:pre-wrap;background:#11141a;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:13px;max-height:340px;overflow:auto}
+.hist{background:var(--card2);border-radius:8px;padding:10px;margin:8px 0;font-size:13px}
+.hit{color:var(--gr);font-weight:700}.miss{color:var(--rd)}
+.sym{font-weight:700}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;display:none;z-index:99}
+</style>
+</head>
+<body>
+<header><h1>GIRLS <span>KEIRIN</span> ANALYST</h1><span class="note">7車立て・API不要</span></header>
+<nav id="nav">
+  <button data-t="t-in" class="on">① 入力</button>
+  <button data-t="t-pl">② 選手表</button>
+  <button data-t="t-res">③ 予想</button>
+  <button data-t="t-odd">④ オッズ・判断</button>
+  <button data-t="t-log">⑤ 記録</button>
+  <button data-t="t-pr">⑥ プロンプト</button>
+</nav>
+<main>
+
+<!-- ① 入力 -->
+<section id="t-in" class="tab on">
+  <div class="card">
+    <h2>レース情報</h2>
+    <div class="row3">
+      <div><label>競輪場</label><input id="place" placeholder="例：小倉"></div>
+      <div><label>開催日</label><input id="rdate" type="date"></div>
+      <div><label>レース</label><input id="rno" inputmode="numeric" placeholder="例：7"></div>
+    </div>
+    <div class="row3">
+      <div><label>周長</label><select id="bank"><option value="400">400m</option><option value="333">333m</option><option value="500">500m</option></select></div>
+      <div><label>みなし直線(m)</label><input id="straight" inputmode="decimal" placeholder="例：56.9"></div>
+      <div><label>天候</label><input id="weather" placeholder="例：晴"></div>
+    </div>
+    <div class="row3">
+      <div><label>風向</label><select id="windDir"><option value="none">無風・弱い</option><option value="back">バック向かい風</option><option value="home">ホーム向かい風</option><option value="other">横風・その他</option></select></div>
+      <div><label>風速(m)</label><input id="windSp" inputmode="decimal" placeholder="例：3"></div>
+      <div><label>当日傾向</label><select id="trend"><option value="none">確認不可</option><option value="front">前残り（逃げ・番手）</option><option value="makuri">捲り決着多め</option><option value="sashi">差し・追込多め</option></select></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>貼り付け</h2>
+    <label>出走表（必須）</label>
+    <textarea id="txEntry" placeholder="WINTICKET・netkeirin等の出走表をそのまま貼り付け"></textarea>
+    <label>直近成績</label>
+    <textarea id="txRecent" placeholder="選手名ごとの直近成績（例：1着 3着 2着…）"></textarea>
+    <label>コメント</label>
+    <textarea id="txComment" placeholder="選手コメント（選手名を含めて貼り付け）"></textarea>
+    <label>データ分析（おすすめ選手・実績・並び予想）</label>
+    <textarea id="txData" placeholder="データおすすめ選手〜並び予想まで貼り付け"></textarea>
+    <label>並び（手入力するなら。例：2134567）</label>
+    <input id="narabiIn" placeholder="データ分析の並び予想があれば自動で入ります">
+    <button class="btn" id="btnRead">読み取り → 選手表へ</button>
+    <button class="btn sub" id="btnClear">入力をクリア</button>
+    <p class="note">読み取りは形式によってズレることがあります。②選手表で確認・修正してから予想してください。</p>
+  </div>
+</section>
+
+<!-- ② 選手表 -->
+<section id="t-pl" class="tab">
+  <div class="card">
+    <h2>選手表（確認・修正）</h2>
+    <div id="readMsg"></div>
+    <div class="scroll"><table class="pt" id="ptable"></table></div>
+    <p class="note">脚質：逃／両／追。決まり手は回数。直近は「1 3 2 落」のように空白区切り。気配：コメントや今節タイムからの調子（＋好調／−不安）。データptはデータ分析の実績ランク合計（自動）。</p>
+    <button class="btn" id="btnCalc">この内容で予想する</button>
+  </div>
+</section>
+
+<!-- ③ 予想 -->
+<section id="t-res" class="tab">
+  <div id="resArea"><div class="card"><p class="note">①で読み取り → ②で「予想する」を押すと表示されます。</p></div></div>
+</section>
+
+<!-- ④ オッズ -->
+<section id="t-odd" class="tab">
+  <div class="card">
+    <h2>三連単オッズ入力</h2>
+    <p class="note">ここで初めてオッズを使います（展開評価には使いません）。下の候補欄に直接入れるか、オッズ表を貼り付けてください（「1-2-3 12.5」「1→2→3 12.5」形式を読み取ります）。</p>
+    <textarea id="txOdds" style="min-height:80px" placeholder="例：&#10;2-4-1 8.5&#10;4-2-1 11.2"></textarea>
+    <button class="btn sub" id="btnOdds">オッズ貼り付けを反映</button>
+  </div>
+  <div id="oddArea"><div class="card"><p class="note">先に③の予想を出してください。</p></div></div>
+</section>
+
+<!-- ⑤ 記録 -->
+<section id="t-log" class="tab">
+  <div class="card">
+    <h2>結果入力・振り返り</h2>
+    <div class="row">
+      <div><label>結果（三連単）</label><input id="resCombo" placeholder="例：4-6-1"></div>
+      <div><label>払戻（100円あたり）</label><input id="resPay" inputmode="numeric" placeholder="例：3450"></div>
+    </div>
+    <label>1点あたりの購入額（円）</label>
+    <input id="unit" inputmode="numeric" value="100">
+    <button class="btn" id="btnSave">今の予想を記録（買った目のチェック込み）</button>
+    <div id="reviewArea"></div>
+  </div>
+  <div class="card">
+    <h2>収支</h2>
+    <div id="sumArea"></div>
+    <div id="histArea"></div>
+    <button class="btn sub" id="btnHistClear">記録を全部消す</button>
+  </div>
+</section>
+
+<!-- ⑥ プロンプト -->
+<section id="t-pr" class="tab">
+  <div class="card">
+    <h2>プロンプト（Claudeに渡す用）</h2>
+    <p class="note">このアプリの計算はブラウザ内だけで完結します。より詳しい文章予想が欲しい時は「Claude用にコピー」で、プロンプト＋入力データ＋機械予想をまとめてコピーし、Claudeに貼り付けてください。</p>
+    <textarea id="prompt" style="min-height:260px"></textarea>
+    <button class="btn sub" id="btnPrSave">プロンプトを保存</button>
+    <button class="btn sub" id="btnPrReset">初期プロンプトに戻す</button>
+    <button class="btn" id="btnCopyClaude">Claude用にコピー</button>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ========== 初期プロンプト ========== */
+const DEFAULT_PROMPT = `<role>
+あなたは全国の競輪場に対応するプロのガールズケイリン（L級1班・7車立て）専門の展開アナリスト兼期待値投資家です。
+指定された開催場・開催日・レース番号の最新情報を収集し、物理的・展開的根拠に基づいた「本命2点＋大穴3点（合計最大5点）」の三連単予想を構築し、回収率を最大化することを目的とします。
+</role>
+
+<rules>
+1. 【事実厳守・推測禁止】未取得情報は「未確認」と明記し、絶対に推測や記憶で補わないこと。出走表・直近成績・オッズなどの根幹情報が検索で完全に取得できない場合は、無理に予想せず取得できた情報のみを提示し、ユーザーに不足データの提供（テキスト貼り付け等）を求めて待機すること。
+2. 【オッズ非依存の独立評価】検索結果にオッズや人気順が含まれていても、Step 2〜4の展開分析・着順評価の根拠には一切組み込まないこと。オッズはStep 5の期待値判定でのみ使用する。
+3. 【ガールズ専用ルールの徹底】ガールズケイリンは「ラインなしの個人戦（7車立て）」「押圧・ブロック・斜行などの横の動きが厳禁」である。男子競輪の概念（ライン長・番手の仕事・競り・イン粘り・スジ違い等）を一切排除し、**「初手の並び（S取り・枠順）」「仕掛けのタイミング（先行・カマシ・捲り）」「好位追走（飛びつき）の巧さ」「絶対的な脚力・トップスピードの差」**のみで展開を組み立てること。
+4. 【両方向の厳格検証】「本命決着（実力上位勢の順当勝ち）」と「波乱決着（先行争い・仕掛け不発による展開崩壊）」を同じ重みで独立して検証する。根拠なき妄想の穴狙い、および思考停止の順当買いをともに禁止する。
+5. 【買い目構成の厳守】買い目は「本命2点（堅実・本線）」と「穴3点（展開崩壊・高配当）」の計5点以内とする。7車立ては全120通りと組み合わせが少なく紛れが起きにくいため、穴狙いには「人気自力同士の激しい踏み合い」「単騎/自在選手の好位追走（飛びつき）」「人気選手の仕掛け遅れ（7番手放置・不発）」等の明確な崩壊トリガーを必須とする。根拠が薄い場合は無理に点数を埋めず、該当なし（見送り）とする。
+6. 【後知恵の禁止】結果振り返り時、事前データから予測不能だった展開を「予測できたはず」と扱わないこと。
+</rules>
+
+<workflow>
+以下のステップ順に思考・分析を実行すること。
+
+### Step 1：情報収集と開催管理
+- 最初に競輪場を指定された場合、同一会話内ではその場を維持し、レース番号のみで進行する（他場指定で切り替え）。開催日未指定時は最新開催日を確認し、別日のデータと混同しない。
+- netkeirin、Kドリームス、オッズパーク、WINTICKET、各場公式等から以下を取得・照合する。
+  - 出走表：車番（1〜7番）、選手名、級班（L1）、年齢、期別、競走得点、脚質（逃・両・追）、直近成績、勝率・連対率・三連対率、ギア倍数、決まり手（逃・捲・差・マ）、S/B回数、直近の落車・失格・欠場、コメント（自力・自在・前々・流れ見て等）、今節の気配・タイム。
+  - バンク・気象：周長（333/400/500m）、みなし直線、カント、天候、気温、風向・風速（ホーム・バックへの影響）。
+  - 当日傾向：同場・同日の終了済みガールズレース（または全体）の決まり手傾向、前残りか差し・捲りか、風の影響（取得不可時は「確認不可」と明記）。
+
+### Step 2：初手隊列・仕掛け診断・ガールズ10大波乱トリガー診断
+- 車番（内枠有利）、S回数、コメント（「前々」「流れ見て」「自力」等）、普段の戦法から、**周回中の初手隊列（1番手〜7番手）**と**主導権を握る先行選手**を特定する。
+- 以下の【ガールズ10大波乱トリガー】の該当有無を厳密に診断する：
+  ①**人気先行勢の激しい踏み合い・共倒れ**（徹底先行タイプが複数おり、打鐘〜最終ホームで脚を削り合う）
+  ②**人気自力の仕掛け遅れ・不発**（後方6〜7番手に置かれ、前団のペースが上がって捲り不発・外浮き）
+  ③**自在・追込選手の「絶好位飛びつき（好位追走）」**（強力な先行・カマシ選手の後ろに巧みにハマり、直線で差し切る・2着に残る）
+  ④**カマシ先行による後方置き去り**（前受けした人気選手が油断した隙に、別選手がカマシて主導権を奪い切り、人気勢が後方に置かれる）
+  ⑤**人気選手のダッシュ負け・口空き（追走離れ）**（先行選手の急加速に2番手追走の選手が離れ、隊列がバラける）
+  ⑥**先行選手のタレ・失速**（強い向かい風や超ハイペースにより、逃げ粘るはずの人気先行が直線で失速）
+  ⑦**外枠（6・7番車）人気選手の初手後方固定**（S取りが速い内枠勢に前を取られ、動けないまま展開が詰む）
+  ⑧**単騎一発・大外強襲のハマり**（前団が牽制し合ってスローペースになった瞬間のカマシ、または前団消耗時の直線一気）
+  ⑨**直近の落車明け・体調不安による人気選手の凡走**（競走得点は高いが、今節のタイムや気配が明らかに落ちている）
+  ⑩**隠れ好調・穴選手の車番利（1〜2番車）による最短コース突っ込み**（内枠からロスなく中団〜好位をキープし、直線で内・中を伸びる）
+
+### Step 3：シナリオ策定と全選手評価（オッズ非考慮）
+- 以下の5シナリオの発生確率を割り振る（合計100%）。
+  - **A（人気実力順当）**：競走得点・脚力上位の人気選手が主導権または好位から順当に1・2着を占める（※本命2点のベース）
+  - **B（準順当・ヒモ荒れ/順番入れ替わり）**：人気筆頭は連対するが、好位追走の伏兵が2着に食い込む、または人気2番手が差し切る
+  - **C（先行崩壊・捲り/差し逆転）**：トリガー発動により人気先行勢が潰れ、中団〜後方の別線自力・捲り勢が上位を独占する（※穴3点のベース）
+  - **D（漁夫の利・好位追走/単騎強襲）**：前団の踏み合い・消耗により、好位追走の自在選手や人気薄の追込選手が1・2着を突き抜ける（※穴3点のベース）
+  - **E（超大穴・人気総崩れ）**：人気上位勢が仕掛け遅れや踏み合いで総崩れし、人気薄同士が上位を独占する（※穴3点のベース）
+- 全7選手の1・2・3着可能性を記号（◎25%〜／○10〜24%／△3〜9%／×3%未満）で評価し、人気選手の「着外リスク」と人気薄選手の「1・2着突き抜けルート」を明記する。
+
+### Step 4：買い目候補の抽出（本命2点＋穴3点）
+- **【本命2点】の抽出基準**：シナリオA（またはBの一部）から、最も再現性・信頼度が高い鉄板〜本線の組み合わせを厳選2点抽出。実力上位選手がなぜ盤石なのか（トップスピードの絶対差、カマシ・捲りの破壊力、バンク相性、好位確保の確実性）を明確にする。
+- **【穴3点】の抽出基準**：シナリオC・D・Eから、波乱トリガーが発動した際に最も期待値が高い高配当目を厳選3点抽出。7車立ての特性を踏まえ、人気薄を1着または2着に据えた組み合わせ（薄-薄-薄、薄-薄-人気、薄-人気-薄、人気-薄-薄）を基本とし、安易な「人気-人気-薄」は除外する。
+
+### Step 5：オッズ確認・期待値監査・最終判断
+- ここで初めて最新の三連単オッズを確認し、各目の期待値指数（推定的中確率 × オッズ）を算出する。
+- **監査ルール**：
+  - 市場想定確率（0.75 ÷ オッズ）と自分の推定確率に3倍以上の乖離がある場合、「なぜ市場がその展開・選手を見落としているのか」の根拠を1行で明記すること（説明できない場合は除外）。
+  - ガールズケイリンは本命サイドが極端に売れやすいため、本命2点にトリガミ（オッズ2.0倍未満等）が含まれる場合、1点に絞るか見送りを検討する。
+  - 穴3点は原則としてオッズ30倍以上・期待値指数2.0以上（最低1.5以上）を対象とする。
+- **最終判断基準**：
+  - **SS（超絶勝負）**：本命・穴ともに展開の輪郭が極めて明確で、高期待値（合計期待値2.5以上）が狙えるレース
+  - **S（勝負）**：本命の信頼度が高い、または明確な崩壊トリガーがあり期待値2.0以上が確保できるレース
+  - **A（少額・厳選勝負）**：本命2点のみ、または穴3点のみに強い根拠がある場合（片方のみ購入推奨）
+  - **見送り**：展開が読めない、本命が安すぎて期待値不足、または根幹情報不足のレース
+</workflow>
+
+<output_format>
+単レース指定時は【詳細モード】、複数レース指定時またはユーザー指定時は【簡易モード】で出力すること。
+
+### 【詳細モード】
+**【競輪場・レース番号】** 開催日／レース／ガールズ7車立て／天候／風向・風速／バンク特性
+**【情報収集状況】** 取得済みデータ／使用ソース／未確認情報（ある場合）
+**【初手隊列・仕掛け予想】** 想定初手（1〜7番手）／主導権・先行候補／好位追走候補／展開の鍵
+**【ガールズ波乱トリガー診断】** 該当トリガー番号と具体的根拠（該当なしの場合は「人気上位勢盤石」の根拠）
+**【当日傾向】** 決まり手・前残り率・風の影響・対象レースへの反映
+**【シナリオ別発生確率】** A○%／B○%／C○%／D○%／E○%（合計100%）／各発生条件
+**【全選手着順評価】**
+| 車番 | 選手名 | 脚質 | 1着 | 2着 | 3着 | 評価・展開根拠（人気選手の着外リスク／穴選手の突き抜けルート） |
+|---|---|---|---|---|---|---|
+（全7車記載）
+**【展開予想】**
+- **順当シナリオ（本命ルート）**：
+- **波乱シナリオ（大穴ルート）**：
+**【三連単 厳選買い目（計5点以内）】**
+▼ **本命2点（順当・本線）**
+1．○－○－○：狙い／成立条件／推定的中確率○%／オッズ○倍／期待値指数○
+2．○－○－○：狙い／成立条件／推定的中確率○%／オッズ○倍／期待値指数○
+▼ **穴3点（展開崩壊・高配当）**
+3．○－○－○：狙い／崩壊プロセス／推定的中確率○%／オッズ○倍／期待値指数○
+4．○－○－○：狙い／崩壊プロセス／推定的中確率○%／オッズ○倍／期待値指数○
+5．○－○－○：狙い／崩壊プロセス／推定的中確率○%／オッズ○倍／期待値指数○
+（合計推定的中確率：本命○%＋穴○%＝計○%／平均期待値指数：○）
+**【抜け目・乖離監査】** 1・2着折り返し・ヒモ抜けの検証、市場オッズとの乖離理由
+**【最終結論】** 分類【SS / S / A / 見送り】／判断【全力勝負 / 勝負 / 本命のみ / 穴のみ / 見送り】／判断理由
+
+### 【簡易モード】
+**【競輪場・レース番号】** ガールズ7車立て／天候・風
+想定初手（前→後）／該当トリガー／シナリオ確率A〜E
+本命2点：1. ○-○-○（○倍/期待値○） 2. ○-○-○（○倍/期待値○）
+穴3点：3. ○-○-○（○倍/期待値○） 4. ○-○-○（○倍/期待値○） 5. ○-○-○（○倍/期待値○）
+分類【SS/S/A/見送り】／判断と理由（2行以内）
+</output_format>
+
+<review_protocol>
+ユーザーからレース結果が提示された場合、事前予想と照合して以下の8分類でズレを特定し、次回に活かせる具体的な改善チェックリストを1〜3点出力すること。
+（①情報収集 ②能力・脚力評価 ③初手隊列・枠順 ④崩壊/順当展開 ⑤着順評価 ⑥本命選定 ⑦穴発掘 ⑧期待値・点数配分）
+</review_protocol>`;
+
+/* ========== 共通 ========== */
+const $ = s => document.querySelector(s);
+const NOS = [1,2,3,4,5,6,7];
+const LS = k => 'gka_' + k;
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',1800);}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function norm(t){return (t||'').replace(/[！-～]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/　/g,' ').replace(/\r/g,'');}
+function car(n){return `<span class="car c${n}">${n}</span>`;}
+function pct(x,d=1){return (x*100).toFixed(d)+'%';}
+function num(v){if(v===''||v==null)return null;const x=parseFloat(v);return isNaN(x)?null:x;}
+function clamp(x,a,b){return Math.max(a,Math.min(b,x));}
+
+function emptyPlayer(no){return {no,name:'',score:null,style:'',S:null,nige:null,makuri:null,sashi:null,mark:null,win:null,ren2:null,ren3:null,recent:'',comment:'',cond:0,rakusha:false,dataPts:0,age:null,ki:null,gear:null};}
+let players = NOS.map(emptyPlayer);
+let narabi = null;
+let dataNotes = [];
+let R = null;       // 最新の分析結果
+let odds = {};      // "1-2-3" -> 倍率
+
+/* ========== 読み取り ========== */
+const NG = ['勝率','実績','選手','予想','並び','成績','コメント','データ','カテゴリ','日程','レース','投票','締め切','分析','直線','周長','競輪','得点','脚質','級班','期別','年齢','府県','ギア','決まり手','バック','ホーム','最終日','初日','敗者','アイコン','おすすめ','車番','着順','自在','先行','追込','逃げ','捲り','差し','マーク','ガールズ','連対','オッズ','人気','天候','風速','出走','予選','決勝','特選','一般','時間帯','同県','集計','期間','過去'];
+function isName(s){
+  const t = (s||'').replace(/\s/g,'');
+  if(t.length<2||t.length>10) return false;
+  if(!/^[一-鿿぀-ゟ゠-ヿ々ー・A-Za-z]+$/.test(t)) return false;
+  return !NG.some(w=>t.includes(w));
+}
+function lines(text){return norm(text).split('\n').map(s=>s.trim()).filter(Boolean);}
+
+// 出走表をブロック分割
+function splitEntryBlocks(text){
+  const L = lines(text); const starts=[]; let expect=1;
+  for(let i=0;i<L.length && expect<=7;i++){
+    const l=L[i];
+    let m=l.match(/^([1-7])\s*(?:番|車)?$/);
+    if(m && +m[1]===expect){
+      // 次の行（枠番の重複も許容）に名前
+      let j=i+1; if(L[j] && /^[1-7]$/.test(L[j]) && +L[j]===expect) j++;
+      if(L[j] && isName(L[j])){starts.push({no:expect,i,name:L[j].replace(/\s/g,'')});expect++;i=j;continue;}
+      // 名前が姓・名で2行に分かれる場合
+      if(L[j]&&L[j+1]&&isName(L[j]+L[j+1])&&L[j].length<=4&&L[j+1].length<=4){starts.push({no:expect,i,name:(L[j]+L[j+1]).replace(/\s/g,'')});expect++;i=j+1;continue;}
+    }
+    m=l.match(/^([1-7])\s+(?:([1-7])\s+)?([^\d\s][^\d]*?)(?:\s{1,}|$)/);
+    if(m && +m[1]===expect){
+      // 「1 川原 未紀 福岡…」にも対応
+      const rest=l.replace(/^([1-7])\s+(?:[1-7]\s+)?/,'');
+      const toks=rest.split(/\s+/);
+      let nm=toks[0]; if(toks[1]&&isName(toks[0]+toks[1])&&toks[0].length<=4&&toks[1].length<=4&&!/[都道府県]$/.test(toks[1])) nm=toks[0]+toks[1];
+      if(isName(nm)){starts.push({no:expect,i,name:nm});expect++;}
+    }
+  }
+  const blocks={};
+  starts.forEach((s,k)=>{const end=k+1<starts.length?starts[k+1].i:L.length;blocks[s.no]={name:s.name,text:L.slice(s.i,end).join(' ')};});
+  return blocks;
+}
+function grab(re,t){const m=t.match(re);return m?m[1]:null;}
+function parseBlock(no,b){
+  const p=emptyPlayer(no); p.name=b.name; const t=' '+b.text+' ';
+  // 競走得点：%が付かない2桁小数で40〜65
+  const sc=[...t.matchAll(/(?<![\d.])(\d{2}\.\d{1,3})(?![\d%])(?!\s*%)/g)].map(m=>+m[1]).filter(v=>v>=40&&v<=65);
+  const lab=grab(/得点\s*:?\s*(\d{2}\.\d{1,3})/,t); p.score=lab?+lab:(sc.length?sc[0]:null);
+  p.age=num(grab(/(\d{2})\s*歳/,t)); p.ki=num(grab(/(\d{2,3})\s*期/,t));
+  p.gear=num(grab(/(?<![\d.])([34]\.\d{2})(?![\d])/,t));
+  const st=grab(/脚質\s*:?\s*(逃|両|追)/,t);
+  if(st) p.style=st; else { const toks=t.trim().split(/\s+/); for(let k=0;k<toks.length;k++){ if(/^(逃|両|追)$/.test(toks[k]) && !/^\d+$/.test(toks[k+1]||'')){p.style=toks[k];break;} } }
+  p.S=num(grab(/(?:^|[^A-Za-z])S\s*:?\s*(\d{1,3})(?!\d)/,t));
+  p.nige=num(grab(/逃\s*:?\s*(\d{1,3})(?![\d.%])/,t));
+  p.makuri=num(grab(/捲\s*:?\s*(\d{1,3})(?![\d.%])/,t));
+  p.sashi=num(grab(/差\s*:?\s*(\d{1,3})(?![\d.%])/,t));
+  p.mark=num(grab(/マ(?:ーク)?\s*:?\s*(\d{1,3})(?![\d.%])/,t));
+  const w=grab(/勝率\s*:?\s*(\d{1,3}(?:\.\d+)?)/,t), r2=grab(/2連(?:対)?率?\s*:?\s*(\d{1,3}(?:\.\d+)?)/,t), r3=grab(/3連(?:対)?率?\s*:?\s*(\d{1,3}(?:\.\d+)?)/,t);
+  const pc=[...t.matchAll(/(\d{1,3}(?:\.\d+)?)\s*%/g)].map(m=>+m[1]);
+  p.win=w!=null?+w:(pc[0]??null); p.ren2=r2!=null?+r2:(pc[1]??null); p.ren3=r3!=null?+r3:(pc[2]??null);
+  const rc=[...t.matchAll(/([1-9])着|(落|失|欠|棄)(?![一-鿿])/g)].map(m=>m[1]||m[2]);
+  if(rc.length) p.recent=rc.slice(0,8).join(' ');
+  if(/落車/.test(t)) p.rakusha=true;
+  return p;
+}
+// 名前で区切る（直近成績・コメント用）
+function segmentByNames(text,ps){
+  const T=norm(text); const hits=[];
+  ps.forEach(p=>{ if(!p.name) return;
+    const re=new RegExp(p.name.split('').map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*'));
+    const m=T.match(re); if(m) hits.push({no:p.no,idx:m.index,len:m[0].length}); });
+  hits.sort((a,b)=>a.idx-b.idx);
+  const seg={};
+  hits.forEach((h,k)=>{const end=k+1<hits.length?hits[k+1].idx:T.length; seg[h.no]=T.slice(h.idx+h.len,end);});
+  // 名前で取れない時は車番ブロックで
+  if(!hits.length){ const b=splitEntryBlocks(text); Object.keys(b).forEach(n=>seg[n]=b[n].text); }
+  return seg;
+}
+function recentFromSeg(s){
+  let rc=[...s.matchAll(/([1-9])着|(落|失|欠|棄)(?![一-鿿])/g)].map(m=>m[1]||m[2]);
+  if(!rc.length){ rc=s.split(/[\s,、/|]+/).filter(x=>/^([1-9]|落|失|欠|棄)$/.test(x)); }
+  return rc.slice(0,8).join(' ');
+}
+function condFromComment(c){
+  let t=c||''; let neg=0,pos=0;
+  const NEG=/良くない|よくない|悪い|不安|痛|重い|疲れ|崩し|微妙|イマイチ|いまいち|怪我|ケガ|戻っていない|戻ってない|落車|しっくり来ない|しっくりこない|ダメ|だめ/g;
+  neg=(t.match(NEG)||[]).length; t=t.replace(NEG,'');
+  pos=(t.match(/調子(は|も)?(いい|良い|良く|上向|悪くない)|状態(は|も)?(いい|良い)|仕上が|手応え|好感触|自信|軽い|戻って|上向き|好調|動けて|感じがいい|感じは良い/g)||[]).length;
+  return clamp(pos-neg,-2,2);
+}
+function parseData(text){
+  const L=lines(text); const pts={1:0,2:0,3:0,4:0,5:0,6:0,7:0}; const notes=[]; let nar=null;
+  for(let i=0;i<L.length;i++){
+    const l=L[i];
+    if(/おすすめ選手/.test(l)){ for(let j=i+1;j<Math.min(i+4,L.length);j++){const m=L[j].match(/^([1-7])$/); if(m){pts[m[1]]+=3; notes.push(`データおすすめ：${m[1]}番`); break;}} }
+    if(/実績がある選手/.test(l)){
+      const label=(L[i-1]||'').replace(/^今回の/,'').replace(/で$/,'');
+      const got=[];
+      for(let j=i+1;j<L.length&&got.length<3;j++){ if(/実績がある選手|並び予想|^今回の|集計期間/.test(L[j])) break; const m=L[j].match(/^([1-7])$/); if(m) got.push(+m[1]); }
+      got.forEach((n,k)=>pts[n]+=3-k);
+      if(got.length) notes.push(`${label}：${got.join('→')}`);
+    }
+    if(/並び予想/.test(l)){
+      const seq=[]; const tail=l.replace(/.*並び予想/,'');
+      tail.replace(/[^1-7]/g,'').split('').forEach(c=>seq.push(+c));
+      for(let j=i+1;j<L.length&&seq.length<7;j++){ const t=L[j];
+        if(/^[1-7\s\-ー－・|]+$/.test(t)) t.replace(/[^1-7]/g,'').split('').forEach(c=>seq.push(+c)); else break; }
+      if(seq.length>=7){const s7=seq.slice(0,7); if(new Set(s7).size===7) nar=s7;}
+    }
+  }
+  return {pts,notes,nar};
+}
+function parseNarabi(s){const d=norm(s).replace(/[^1-7]/g,'').split('').map(Number); return (d.length===7&&new Set(d).size===7)?d:null;}
+
+function readAll(){
+  const blocks=splitEntryBlocks($('#txEntry').value);
+  players=NOS.map(n=>blocks[n]?parseBlock(n,blocks[n]):emptyPlayer(n));
+  // 直近成績
+  if($('#txRecent').value.trim()){ const seg=segmentByNames($('#txRecent').value,players);
+    players.forEach(p=>{ if(seg[p.no]!=null){ const r=recentFromSeg(seg[p.no]); if(r) p.recent=r; if(/落車|\(落\)|落\s/.test(seg[p.no])) p.rakusha=true; } }); }
+  // コメント
+  if($('#txComment').value.trim()){ const seg=segmentByNames($('#txComment').value,players);
+    players.forEach(p=>{ if(seg[p.no]!=null){ p.comment=seg[p.no].replace(/\s+/g,' ').trim().slice(0,200); p.cond=condFromComment(p.comment); if(/落車/.test(p.comment)) p.rakusha=true; } }); }
+  // データ分析
+  dataNotes=[]; narabi=null;
+  if($('#txData').value.trim()){ const d=parseData($('#txData').value); players.forEach(p=>p.dataPts=d.pts[p.no]); dataNotes=d.notes; if(d.nar){narabi=d.nar; $('#narabiIn').value=d.nar.join('');} }
+  const nm=parseNarabi($('#narabiIn').value); if(nm) narabi=nm;
+  saveInputs();
+  renderTable();
+  const miss=players.filter(p=>!p.name).map(p=>p.no), ms=players.filter(p=>p.name&&p.score==null).map(p=>p.no);
+  let h='';
+  if(miss.length) h+=`<div class="warn">選手名を読み取れなかった車番：${miss.join('・')}番。手入力してください。</div>`;
+  if(ms.length) h+=`<div class="warn">競走得点が未確認：${ms.join('・')}番。手入力してください（未入力のままだと最終判断は「見送り」になります）。</div>`;
+  if(!miss.length&&!ms.length) h+=`<div class="ok">7車すべて読み取りました。内容を確認してから予想してください。</div>`;
+  h+=`<div class="note">並び：${narabi?narabi.join(' → '):'未確認（車番・S回数・コメントから推定します）'}</div>`;
+  if(dataNotes.length) h+=`<div class="note">データ分析：${dataNotes.map(esc).join('／')}</div>`;
+  $('#readMsg').innerHTML=h;
+  showTab('t-pl');
+}
+
+/* ========== 選手表 ========== */
+function renderTable(){
+  let h=`<tr><th>車</th><th>選手名</th><th>得点</th><th>脚質</th><th>S</th><th>逃</th><th>捲</th><th>差</th><th>マ</th><th>2連率</th><th>3連率</th><th>直近</th><th>気配</th><th>落車明</th><th>データpt</th><th>コメント</th></tr>`;
+  players.forEach(p=>{
+    const v=x=>x==null?'':x;
+    h+=`<tr data-no="${p.no}"><td>${car(p.no)}</td>
+    <td><input class="nm" data-k="name" value="${esc(p.name)}"></td>
+    <td><input data-k="score" inputmode="decimal" value="${v(p.score)}" style="min-width:62px"></td>
+    <td><select data-k="style"><option value=""></option>${['逃','両','追'].map(s=>`<option ${p.style===s?'selected':''}>${s}</option>`).join('')}</select></td>
+    <td><input data-k="S" inputmode="numeric" value="${v(p.S)}"></td>
+    <td><input data-k="nige" inputmode="numeric" value="${v(p.nige)}"></td>
+    <td><input data-k="makuri" inputmode="numeric" value="${v(p.makuri)}"></td>
+    <td><input data-k="sashi" inputmode="numeric" value="${v(p.sashi)}"></td>
+    <td><input data-k="mark" inputmode="numeric" value="${v(p.mark)}"></td>
+    <td><input data-k="ren2" inputmode="decimal" value="${v(p.ren2)}"></td>
+    <td><input data-k="ren3" inputmode="decimal" value="${v(p.ren3)}"></td>
+    <td><input class="rc" data-k="recent" value="${esc(p.recent)}"></td>
+    <td><select data-k="cond">${[2,1,0,-1,-2].map(c=>`<option value="${c}" ${p.cond===c?'selected':''}>${c>0?'+'+c:c}</option>`).join('')}</select></td>
+    <td><input type="checkbox" class="chk" data-k="rakusha" ${p.rakusha?'checked':''}></td>
+    <td><input data-k="dataPts" inputmode="numeric" value="${v(p.dataPts)}"></td>
+    <td><input class="cm" data-k="comment" value="${esc(p.comment)}"></td></tr>`;
+  });
+  $('#ptable').innerHTML=h;
+}
+function tableToPlayers(){
+  document.querySelectorAll('#ptable tr[data-no]').forEach(tr=>{
+    const p=players[+tr.dataset.no-1];
+    tr.querySelectorAll('[data-k]').forEach(el=>{
+      const k=el.dataset.k;
+      if(k==='rakusha') p[k]=el.checked;
+      else if(['name','style','recent','comment'].includes(k)) p[k]=el.value.trim();
+      else if(k==='cond') p[k]=+el.value;
+      else p[k]=num(el.value);
+    });
+    if(p.dataPts==null) p.dataPts=0;
+  });
+  const nm=parseNarabi($('#narabiIn').value); narabi=nm||narabi;
+}
+
+/* ========== 分析エンジン ========== */
+function zArr(a){const v=a.filter(x=>x!=null&&!isNaN(x)); if(v.length<2) return a.map(()=>0);
+  const m=v.reduce((s,x)=>s+x,0)/v.length; const sd=Math.sqrt(v.reduce((s,x)=>s+(x-m)**2,0)/v.length)||0;
+  return a.map(x=>(x==null||isNaN(x)||sd===0)?0:(x-m)/sd);}
+const FIN={1:1,2:.75,3:.55,4:.35,5:.2,6:.1,7:.05,8:.03,9:.02};
+function recentScore(s){const t=(s||'').split(/\s+/).filter(Boolean).slice(0,6); if(!t.length) return null;
+  return t.reduce((a,x)=>a+(FIN[x]??0),0)/t.length;}
+function styleVec(p){
+  let lead=.33,mak=.33,koui=.34;
+  if(p.style==='逃'){lead=.65;mak=.25;koui=.10}
+  else if(p.style==='両'){lead=.35;mak=.40;koui=.25}
+  else if(p.style==='追'){lead=.10;mak=.20;koui=.70}
+  const k=[p.nige,p.makuri,p.sashi,p.mark].map(v=>v||0); const tot=k.reduce((a,b)=>a+b,0);
+  if(tot>0){lead=(lead+k[0]/tot)/2;mak=(mak+k[1]/tot)/2;koui=(koui+(k[2]+k[3])/tot)/2;}
+  const c=p.comment||'';
+  if(/自力|先行|逃げ|主導権|駆け|風を切|前で勝負|積極/.test(c)) lead+=.25;
+  if(/捲|まく|カマシ|かまし|仕掛け|踏み上げ|一発/.test(c)) mak+=.25;
+  if(/前々|位置|好位|流れ|自在|展開|ため|溜め|差し|追走|後ろ|付いて|ついて|内/.test(c)) koui+=.25;
+  const t=lead+mak+koui; return {lead:lead/t,mak:mak/t,koui:koui/t};
+}
+function typeName(v){const m=Math.max(v.lead,v.mak,v.koui); return m===v.lead?'先行型':m===v.mak?'捲り型':'好位・差し型';}
+
+function analyze(){
+  const P=players;
+  const info={place:$('#place').value.trim(),date:$('#rdate').value,rno:$('#rno').value.trim(),bank:+$('#bank').value,straight:num($('#straight').value),weather:$('#weather').value.trim(),windDir:$('#windDir').value,windSp:num($('#windSp').value)||0,trend:$('#trend').value};
+  const missing=[];
+  P.forEach(p=>{if(!p.name)missing.push(`${p.no}番 選手名`); else if(p.score==null)missing.push(`${p.no}番 競走得点`);});
+  const unconf=[];
+  if(!P.some(p=>p.recent)) unconf.push('直近成績');
+  if(!P.some(p=>p.comment)) unconf.push('コメント');
+  if(!narabi) unconf.push('並び予想（推定で代用）');
+  if(info.trend==='none') unconf.push('当日傾向');
+  if(info.windDir==='none'&&!info.windSp) unconf.push('風（無風扱い）');
+
+  // 総合力
+  const rs=P.map(p=>recentScore(p.recent));
+  const zs=zArr(P.map(p=>p.score)), zr=zArr(P.map(p=>p.ren2!=null?p.ren2:(p.ren3!=null?p.ren3*0.7:null))), zc=zArr(rs), zd=zArr(P.map(p=>p.dataPts||0));
+  let s=P.map((p,i)=>1.0*zs[i]+0.4*zr[i]+0.35*zc[i]+0.25*zd[i]+0.35*p.cond-0.6*(p.rakusha?1:0));
+  s=zArr(s);
+  const sv=P.map(styleVec);
+  const order=[...NOS].sort((a,b)=>s[b-1]-s[a-1]);
+  const rank={}; order.forEach((n,k)=>rank[n]=k+1);
+
+  // 初手隊列
+  let line=narabi, lineEst=false;
+  if(!line){ lineEst=true; const maxS=Math.max(1,...P.map(p=>p.S||0));
+    const fs=P.map((p,i)=>(p.S||0)/maxS*0.8+(8-p.no)/7*0.6+(/前々|前受け|スタート|S取/.test(p.comment)?0.5:0)+sv[i].koui*0.3-sv[i].lead*0.2);
+    line=[...NOS].sort((a,b)=>fs[b-1]-fs[a-1]); }
+  const pos={}; line.forEach((n,k)=>pos[n]=k);
+
+  // 主導権候補
+  const leadScore=n=>sv[n-1].lead*(1+0.35*s[n-1]);
+  const leadId=[...NOS].sort((a,b)=>leadScore(b)-leadScore(a))[0];
+  const leadPos=pos[leadId];
+  const follower=line[leadPos+1];
+  const kouiCand=[...NOS].filter(n=>n!==leadId).sort((a,b)=>(sv[b-1].koui+0.3*s[b-1])-(sv[a-1].koui+0.3*s[a-1]))[0];
+  const nm=n=>`${n}番${P[n-1].name||''}`;
+
+  // 10大トリガー
+  const T=[];
+  const add=(id,on,text,ben=[])=>T.push({id,on,text,ben});
+  const strongLeads=NOS.filter(n=>sv[n-1].lead>=0.5&&rank[n]<=4);
+  add(1,strongLeads.length>=2,strongLeads.length>=2?`先行型が複数（${strongLeads.map(nm).join('・')}）。主導権争いで脚を削り合う恐れ`:'評価上位に徹底先行タイプは1人以下',NOS.filter(n=>!strongLeads.includes(n)&&(sv[n-1].mak>=0.33||sv[n-1].koui>=0.45)));
+  const fav2=NOS.filter(n=>rank[n]<=2&&(sv[n-1].lead+sv[n-1].mak)>=0.6&&pos[n]>=4);
+  add(2,fav2.length>0,fav2.length?`評価上位の自力型${fav2.map(nm).join('・')}が初手${fav2.map(n=>pos[n]+1).join('・')}番手。仕掛け遅れ・捲り不発の恐れ`:'上位自力型は初手で後方に置かれにくい',NOS.filter(n=>!fav2.includes(n)&&pos[n]<=2&&rank[n]>=2));
+  const t3=follower&&sv[follower-1].koui>=0.4&&rank[leadId]<=4;
+  add(3,!!t3,t3?`主導権候補${nm(leadId)}の直後に好位型${nm(follower)}。飛びつき・差し込みの形`:'先行候補の後ろに好位型がハマる形は薄い',t3?[follower]:[]);
+  const top1=order[0]; const kamashi=NOS.filter(n=>n!==top1&&(sv[n-1].lead+sv[n-1].mak)>=0.6&&rank[n]>=2&&rank[n]<=6&&pos[n]>=3);
+  const t4=pos[top1]<=1&&kamashi.length>0;
+  add(4,t4,t4?`評価1位${nm(top1)}が前受け想定。後方から${kamashi.map(nm).join('・')}がカマシて主導権を奪う余地`:'人気筆頭の前受け＋後方カマシの形ではない',t4?kamashi:[]);
+  const t5=follower&&sv[leadId-1].lead>=0.55&&rank[leadId]<=3&&(s[follower-1]<s[leadId-1]-0.8);
+  add(5,!!t5,t5?`${nm(leadId)}のダッシュに2番手${nm(follower)}が離れる恐れ。隊列がバラけやすい`:'先行選手と2番手の脚力差は小さい',t5?[leadId,line[leadPos+2]].filter(Boolean):[]);
+  const windBad=(info.windDir==='back'&&info.windSp>=3)||info.windSp>=5;
+  const t6=windBad&&rank[leadId]<=3;
+  add(6,t6,t6?`風（${info.windDir==='back'?'バック向かい':'強風'}${info.windSp}m）で主導権候補${nm(leadId)}が直線で失速する恐れ`:(info.windSp?'風の影響は限定的':'風は未確認・無風扱い'),t6?NOS.filter(n=>n!==leadId&&rank[n]<=5&&(sv[n-1].mak>=0.33||sv[n-1].koui>=0.4)):[]);
+  const out7=NOS.filter(n=>rank[n]<=2&&n>=6&&pos[n]>=4);
+  add(7,out7.length>0,out7.length?`外枠の評価上位${out7.map(nm).join('・')}が初手後方。内枠勢に前を取られて動けない恐れ`:'外枠の人気選手が後方固定になる形ではない',NOS.filter(n=>pos[n]<=2&&!out7.includes(n)));
+  const strongLead3=NOS.filter(n=>sv[n-1].lead>=0.5&&rank[n]<=3).length;
+  const t8c=NOS.filter(n=>rank[n]>=4&&(sv[n-1].lead+sv[n-1].mak)>=0.7);
+  const t8=strongLead3===0&&t8c.length>0;
+  add(8,t8,t8?`上位に徹底先行がいない＝牽制でスローの可能性。${t8c.map(nm).join('・')}の一発カマシ`:'スロー牽制からの一発が決まる形は薄い',t8?t8c:[]);
+  const t9c=NOS.filter(n=>rank[n]<=3&&(P[n-1].rakusha||P[n-1].cond<0));
+  add(9,t9c.length>0,t9c.length?`評価上位${t9c.map(nm).join('・')}に落車明け・気配不安`:'上位勢に落車明け・気配不安なし',t9c.length?NOS.filter(n=>rank[n]>=4&&rank[n]<=6):[]);
+  const t10c=NOS.filter(n=>n<=2&&rank[n]>=4&&(rs[n-1]??0)>=0.55);
+  add(10,t10c.length>0,t10c.length?`内枠の${t10c.map(nm).join('・')}が直近好調。ロスなく内を突く形`:'内枠の隠れ好調選手は見当たらない',t10c);
+  const onT=T.filter(t=>t.on);
+
+  // シナリオ確率
+  let sc={A:38,B:24,C:16,D:14,E:8};
+  const gap=s[order[0]-1]-s[order[2]-1];
+  const g=clamp((gap-1.0)*12,-12,12); sc.A+=g; sc.C-=g/3; sc.D-=g/3; sc.E-=g/3;
+  const ADJ={1:{A:-6,C:4,E:2},2:{A:-5,C:3,D:2},3:{A:-6,B:3,D:3},4:{A:-5,C:3,D:2},5:{A:-3,D:3},6:{A:-4,C:2,D:2},7:{A:-4,B:2,C:2},8:{A:-3,C:1,E:2},9:{A:-6,C:2,D:2,E:2},10:{A:-4,B:2,D:2}};
+  onT.forEach(t=>{for(const k in ADJ[t.id]) sc[k]+=ADJ[t.id][k];});
+  let bf=info.bank===333?1:info.bank===500?-1:0; if(info.straight!=null){if(info.straight>=56)bf-=.5; else if(info.straight<=45)bf+=.5;}
+  if(bf>0){sc.A+=2;sc.C-=1;sc.D-=1;} if(bf<0){sc.A-=2;sc.C+=1;sc.D+=1;}
+  if(info.trend==='front'){sc.A+=3;sc.C-=2;sc.D-=1;} if(info.trend==='makuri'){sc.C+=3;sc.A-=3;} if(info.trend==='sashi'){sc.D+=3;sc.A-=3;}
+  for(const k in sc) sc[k]=Math.max(3,sc[k]);
+  const tot=Object.values(sc).reduce((a,b)=>a+b,0); for(const k in sc) sc[k]=sc[k]/tot;
+
+  // シナリオ別の強さ
+  const ben=new Set(onT.flatMap(t=>t.ben));
+  const leadFav=n=>sv[n-1].lead>=0.45&&rank[n]<=3;
+  const W={
+    A:n=>Math.exp(1.5*s[n-1]+0.25*bf*sv[n-1].lead),
+    B:n=>Math.exp(1.1*s[n-1]+0.7*sv[n-1].koui*(n===follower?1:0.5)),
+    C:n=>Math.exp(0.8*s[n-1]+1.0*sv[n-1].mak-(leadFav(n)?1.2:0)-0.5*sv[n-1].lead+0.3*(pos[n]>=3?1:0)-0.2*bf*sv[n-1].koui+(ben.has(n)?0.4:0)),
+    D:n=>Math.exp(0.7*s[n-1]+1.2*sv[n-1].koui+0.5*(pos[n]>=1&&pos[n]<=3?1:0)-0.5*(rank[n]<=2?1:0)-0.5*sv[n-1].lead-0.2*bf*sv[n-1].koui+(ben.has(n)?0.4:0)),
+    E:n=>Math.exp(0.3*s[n-1]-1.0*(rank[n]<=3?1:0)+0.4*sv[n-1].mak+0.4*sv[n-1].koui+(ben.has(n)?0.3:0))
+  };
+  const combos=[];
+  for(const a of NOS)for(const b of NOS)for(const c of NOS){ if(a===b||b===c||a===c) continue; combos.push({k:`${a}-${b}-${c}`,a,b,c,by:{},p:0}); }
+  for(const key of Object.keys(W)){
+    const w={}; NOS.forEach(n=>w[n]=W[key](n)); const Wt=NOS.reduce((x,n)=>x+w[n],0);
+    combos.forEach(cb=>{ const v=w[cb.a]/Wt*w[cb.b]/(Wt-w[cb.a])*w[cb.c]/(Wt-w[cb.a]-w[cb.b]); cb.by[key]=v*sc[key]; cb.p+=v*sc[key]; });
+  }
+  combos.sort((x,y)=>y.p-x.p);
+  combos.forEach((cb,i)=>cb.r=i+1);
+  // 周辺確率
+  const m1={},m2={},m3={}; NOS.forEach(n=>{m1[n]=0;m2[n]=0;m3[n]=0;});
+  combos.forEach(cb=>{m1[cb.a]+=cb.p;m2[cb.b]+=cb.p;m3[cb.c]+=cb.p;});
+
+  // 候補
+  const pop=n=>rank[n]<=3;
+  const honC=[...combos].sort((x,y)=>(y.by.A+y.by.B)-(x.by.A+x.by.B)).slice(0,6);
+  const anaC=combos.filter(cb=>!(pop(cb.a)&&pop(cb.b)) && (!pop(cb.a)||!pop(cb.b)))
+    .sort((x,y)=>(y.by.C+y.by.D+y.by.E)-(x.by.C+x.by.D+x.by.E)).slice(0,10);
+  honC.forEach(cb=>cb.type='hon'); anaC.forEach(cb=>cb.type='ana');
+
+  R={info,missing,unconf,s,sv,rank,order,line,lineEst,pos,leadId,follower,kouiCand,T,onT,sc,combos,m1,m2,m3,honC,anaC,bf,rs,ben};
+  odds={...odds};
+  renderResult(); renderOdds();
+  showTab('t-res');
+}
+
+/* ========== 表示：予想 ========== */
+function sym(x){return x>=0.25?'◎':x>=0.10?'○':x>=0.03?'△':'×';}
+function scenarioMain(cb){let best='A',v=-1;for(const k in cb.by) if(cb.by[k]>v){v=cb.by[k];best=k;} return best;}
+const SCN={A:'人気実力順当',B:'準順当・ヒモ荒れ',C:'先行崩壊・捲り逆転',D:'漁夫の利・好位追走',E:'超大穴・人気総崩れ'};
+const SCC={A:'#5aa9ff',B:'#7fd1ff',C:'#ffcc4d',D:'#ff9f5a',E:'#ff5c93'};
+
+function playerNote(n){
+  const p=players[n-1], v=R.sv[n-1], rk=R.rank[n];
+  const out=1-R.m1[n]-R.m2[n]-R.m3[n];
+  let t=`評価${rk}位・${typeName(v)}・初手${R.pos[n]+1}番手${R.lineEst?'(推定)':''}。`;
+  if(rk<=3){ t+=`着外リスク${pct(out,0)}`; const r=R.onT.filter(x=>x.text.includes(`${n}番`)&&!x.ben.includes(n)).map(x=>'⑩①②③④⑤⑥⑦⑧⑨'[x.id%10]); if(r.length) t+=`（トリガー${r.join('')}が不安材料）`; t+='。'; }
+  else { const r=R.onT.filter(x=>x.ben.includes(n)).map(x=>'⑩①②③④⑤⑥⑦⑧⑨'[x.id%10]); t+= r.length?`突き抜けルート：トリガー${r.join('')}発動時。`:`上位進出は展開待ち。`; }
+  if(p.rakusha) t+='落車明け。'; if(p.cond>0) t+='気配良好。'; if(p.cond<0) t+='気配に不安。';
+  return t;
+}
+function renderResult(){
+  const r=R, P=players, i=r.info;
+  let h='';
+  h+=`<div class="card"><h2>【${esc(i.place||'競輪場未入力')} ${esc(i.rno||'?')}R】</h2>
+  <div class="note">${esc(i.date||'日付未入力')}／ガールズ7車立て／${esc(i.weather||'天候未確認')}／風：${i.windDir==='none'?'無風・弱い':({back:'バック向かい',home:'ホーム向かい',other:'横風等'})[i.windDir]} ${i.windSp||0}m／${i.bank}m${i.straight?'・みなし直線'+i.straight+'m':''}（${r.bf>0?'先行・前残り寄り':r.bf<0?'差し・捲り寄り':'標準'}）</div>`;
+  if(r.missing.length) h+=`<div class="warn">根幹情報が未確認：${r.missing.join('、')}。この状態では最終判断は「見送り」です。②で補ってください。</div>`;
+  if(r.unconf.length) h+=`<div class="note">未確認：${r.unconf.join('、')}</div>`;
+  h+=`</div>`;
+
+  h+=`<div class="card"><h2>初手隊列・仕掛け予想</h2>
+  <div style="font-size:18px;margin:6px 0">前 ${r.line.map(car).join(' ')} 後</div>
+  <div class="note">${r.lineEst?'並び未確認のため、車番・S回数・コメントから推定':'並び予想を使用'}</div>
+  <p>主導権候補：${car(r.leadId)} ${esc(P[r.leadId-1].name)}（初手${r.pos[r.leadId]+1}番手）<br>
+  好位追走候補：${r.follower?car(r.follower)+' '+esc(P[r.follower-1].name)+'（先行候補の直後）':'—'}／好位型筆頭：${car(r.kouiCand)} ${esc(P[r.kouiCand-1].name)}<br>
+  展開の鍵：${keyText()}</p></div>`;
+
+  h+=`<div class="card"><h2>ガールズ波乱トリガー診断</h2>`;
+  r.T.forEach(t=>{h+=`<div class="trg"><span class="badge ${t.on?'b-on':'b-off'}">${'⑩①②③④⑤⑥⑦⑧⑨'[t.id%10]} ${t.on?'該当':'—'}</span> ${esc(t.text)}</div>`;});
+  if(!r.onT.length) h+=`<div class="ok">該当トリガーなし＝人気上位勢盤石。穴は原則「該当なし（見送り）」。</div>`;
+  h+=`</div>`;
+
+  h+=`<div class="card"><h2>シナリオ別発生確率</h2><div class="bar">${Object.keys(r.sc).map(k=>`<div style="width:${r.sc[k]*100}%;background:${SCC[k]}">${k}</div>`).join('')}</div>`;
+  h+=Object.keys(r.sc).map(k=>`<div style="font-size:13px"><b style="color:${SCC[k]}">${k} ${pct(r.sc[k],0)}</b> ${SCN[k]}</div>`).join('');
+  if(i.trend!=='none') h+=`<div class="note">当日傾向「${({front:'前残り',makuri:'捲り多め',sashi:'差し多め'})[i.trend]}」を反映済み</div>`;
+  h+=`</div>`;
+
+  h+=`<div class="card"><h2>全選手着順評価</h2><div class="scroll"><table><tr><th>車</th><th>選手</th><th>脚質</th><th>1着</th><th>2着</th><th>3着</th><th>評価・展開根拠</th></tr>`;
+  NOS.forEach(n=>{const p=P[n-1]; h+=`<tr><td>${car(n)}</td><td>${esc(p.name)}<br><span class="note">${p.score??'未確認'}</span></td><td>${p.style||'—'}</td>
+   <td><span class="sym">${sym(r.m1[n])}</span><br><span class="note">${pct(r.m1[n],0)}</span></td><td><span class="sym">${sym(r.m2[n])}</span><br><span class="note">${pct(r.m2[n],0)}</span></td><td><span class="sym">${sym(r.m3[n])}</span><br><span class="note">${pct(r.m3[n],0)}</span></td>
+   <td class="l">${esc(playerNote(n))}</td></tr>`;});
+  h+=`</table></div><p class="note">評価順位は競走得点・連対率・直近・データ・気配から算出（オッズ不使用）。「人気」＝この評価順位の上位3人として扱います。</p></div>`;
+
+  const h1=r.honC[0], a1=r.anaC[0];
+  h+=`<div class="card"><h2>展開予想</h2>
+  <p><b>順当シナリオ（本命ルート）</b>：${routeText(h1)}</p>
+  <p><b>波乱シナリオ（大穴ルート）</b>：${r.onT.length?routeText(a1,true):'明確な崩壊トリガーがなく、波乱ルートは想定しにくい。'}</p></div>`;
+
+  h+=`<div class="card"><h2>買い目</h2><p class="note">最終の本命2点＋穴3点は「④ オッズ・判断」で期待値を見て決まります。オッズ未入力の間は確率順の暫定です。</p><button class="btn" onclick="showTab('t-odd')">オッズ入力へ</button></div>`;
+  $('#resArea').innerHTML=h;
+}
+function keyText(){
+  const r=R, P=players, L=r.leadId;
+  if(r.onT.some(t=>t.id===1)) return `先行型同士の主導権争いの激しさ。踏み合えば後方の捲り・好位勢に出番`;
+  if(r.onT.some(t=>t.id===2||t.id===7)) return `評価上位が後方から仕掛けられるか。遅れれば前団の残り目`;
+  if(r.onT.some(t=>t.id===3)) return `${L}番の主導権に${r.follower}番がそのまま付けられるか`;
+  return `${L}番${P[L-1].name}がどこで仕掛けるか、上位勢がそれをどう追うか`;
+}
+function routeText(cb,ana){
+  if(!cb) return '—';
+  const P=players, r=R; const n=x=>`${x}番${P[x-1].name}`;
+  const sc=scenarioMain(cb);
+  const how=x=>{const v=r.sv[x-1]; const t=typeName(v); return t==='先行型'?'主導権を取って押し切り':t==='捲り型'?'中団から捲って':'好位から直線で差して';};
+  let t=`${n(cb.a)}が${how(cb.a)}1着、${n(cb.b)}が2着、${n(cb.c)}が3着（シナリオ${sc}型、推定${pct(cb.p,1)}）。`;
+  if(ana){ const tr=r.onT.filter(x=>x.ben.includes(cb.a)||x.ben.includes(cb.b)); if(tr.length) t+=`発動条件：${tr.map(x=>'⑩①②③④⑤⑥⑦⑧⑨'[x.id%10]+x.text).join('／')}`; }
+  return esc(t);
+}
+
+/* ========== オッズ・期待値・最終判断 ========== */
+function parseOddsText(t){
+  const T=norm(t); let c=0;
+  for(const m of T.matchAll(/([1-7])\s*[-→>ー－=]\s*([1-7])\s*[-→>ー－=]\s*([1-7])[^\d]{0,6}?(\d{1,5}(?:\.\d)?)/g)){
+    if(m[1]!==m[2]&&m[2]!==m[3]&&m[1]!==m[3]){odds[`${m[1]}-${m[2]}-${m[3]}`]=+m[4];c++;}
+  }
+  return c;
+}
+function evOf(cb){const o=odds[cb.k]; return o?cb.p*o:null;}
+function reasonFor(cb){
+  const tr=R.onT.filter(t=>t.ben.includes(cb.a)||t.ben.includes(cb.b));
+  return tr.length?`トリガー${tr.map(t=>'⑩①②③④⑤⑥⑦⑧⑨'[t.id%10]).join('')}（${tr[0].text}）を市場が軽視`:null;
+}
+function decide(){
+  const r=R;
+  // 本命
+  let hon=r.honC.map(cb=>({cb,o:odds[cb.k],ev:evOf(cb)}));
+  const anyOdds=Object.keys(odds).length>0;
+  let honSel=[], honNote=[];
+  if(anyOdds){
+    const cands=hon.filter(x=>x.o!=null);
+    const top2=hon.slice(0,2);
+    top2.forEach(x=>{ if(x.o!=null&&x.o<2.0) honNote.push(`${x.cb.k}はトリガミ（${x.o}倍）で除外`); });
+    honSel=cands.filter(x=>x.o>=2.0&&x.ev>=1.0).slice(0,2);
+    if(!honSel.length) honNote.push('本命は期待値不足（指数1.0未満）');
+  } else honSel=hon.slice(0,2);
+  // 穴
+  let ana=r.anaC.map(cb=>({cb,o:odds[cb.k],ev:evOf(cb)}));
+  let anaSel=[], anaNote=[];
+  if(!r.onT.length){ anaNote.push('崩壊トリガーなし → 穴は該当なし'); }
+  else if(anyOdds){
+    const ok=ana.filter(x=>x.o!=null&&x.o>=30&&x.ev>=1.5).map(x=>{const mk=0.75/x.o; x.gap=x.cb.p/mk; x.reason=x.gap>=3?reasonFor(x.cb):null; return x;})
+      .filter(x=>!(x.gap>=3&&!x.reason));
+    ok.sort((a,b)=>b.ev-a.ev); anaSel=ok.slice(0,3);
+    if(anaSel.length<3) anaNote.push(`条件（30倍以上・期待値1.5以上・乖離理由あり）を満たす穴は${anaSel.length}点`);
+  } else anaSel=ana.slice(0,3);
+  // 分類
+  let cls, judge, why;
+  const all=[...honSel,...anaSel];
+  const evs=all.map(x=>x.ev).filter(v=>v!=null);
+  const avg=evs.length?evs.reduce((a,b)=>a+b,0)/evs.length:null;
+  const honP=honSel.reduce((a,x)=>a+x.cb.p,0), anaP=anaSel.reduce((a,x)=>a+x.cb.p,0);
+  const anaAvg=anaSel.length&&anaSel.every(x=>x.ev!=null)?anaSel.reduce((a,x)=>a+x.ev,0)/anaSel.length:null;
+  if(r.missing.length){cls='見送り';judge='見送り';why='根幹情報（選手名・競走得点）が未確認のため';}
+  else if(!anyOdds){cls='暫定';judge='オッズ入力待ち';why='オッズを入れると期待値で最終判断します';}
+  else if(honSel.length&&anaSel.length&&avg>=2.5){cls='SS';judge='全力勝負';why=`本命・穴ともに成立し、平均期待値${avg.toFixed(2)}`;}
+  else if((honSel.length&&anaSel.length&&avg>=2.0)||(honSel.length&&honP>=0.30)||(anaSel.length&&anaAvg>=2.0)){cls='S';judge=honSel.length&&anaSel.length?'勝負':honSel.length?'本命中心':'穴中心';why=honSel.length&&honP>=0.30?`本命の推定的中率${pct(honP,0)}と高い`:`崩壊トリガーがあり期待値${(anaAvg||avg).toFixed(2)}`;}
+  else if(honSel.length||anaSel.length){cls='A';judge=honSel.length&&!anaSel.length?'本命のみ':!honSel.length?'穴のみ':'少額';why='片方のみ根拠が強い、または期待値が控えめ';}
+  else {cls='見送り';judge='見送り';why='期待値を満たす目がない';}
+  return {honSel,anaSel,honNote,anaNote,cls,judge,why,avg,honP,anaP,anyOdds};
+}
+function evClass(v){return v==null?'':v>=2?'g':v>=1?'y':'r';}
+function renderOdds(){
+  if(!R){return;}
+  const r=R, P=players, d=decide(); R.decision=d;
+  let h=`<div class="card"><h2>最終結論</h2><div class="rank rk-${d.cls}">${d.cls==='暫定'?'オッズ入力待ち（暫定）':d.cls}</div>
+  <p>判断：<b>${d.judge}</b><br>理由：${esc(d.why)}</p>
+  ${d.avg!=null?`<p class="note">合計推定的中確率：本命${pct(d.honP)}＋穴${pct(d.anaP)}＝${pct(d.honP+d.anaP)}／平均期待値指数：${d.avg.toFixed(2)}</p>`:''}
+  </div>`;
+  h+=`<div class="card"><h2>三連単 厳選買い目</h2><h3>▼ 本命2点（順当・本線）</h3>`;
+  if(!d.honSel.length) h+=`<p class="note">該当なし</p>`;
+  d.honSel.forEach((x,i)=>h+=pickHtml(x,i+1,'hon'));
+  d.honNote.forEach(t=>h+=`<div class="note">※${esc(t)}</div>`);
+  h+=`<h3>▼ 穴3点（展開崩壊・高配当）</h3>`;
+  if(!d.anaSel.length) h+=`<p class="note">該当なし（見送り）</p>`;
+  d.anaSel.forEach((x,i)=>h+=pickHtml(x,i+3,'ana'));
+  d.anaNote.forEach(t=>h+=`<div class="note">※${esc(t)}</div>`);
+  h+=`</div>`;
+  // 候補表（オッズ入力）
+  h+=`<div class="card"><h2>候補とオッズ入力</h2><p class="note">オッズを入れると自動で選び直します。</p>`;
+  h+=candTable('本命候補（A・B主体）',r.honC)+candTable('穴候補（C・D・E主体／人気-人気-薄は除外）',r.anaC);
+  h+=`</div>`;
+  // 監査
+  h+=`<div class="card"><h2>抜け目・乖離監査</h2>${auditText(d)}</div>`;
+  h+=`<div class="card"><h2>簡易モード出力</h2><pre class="out" id="simpleOut">${esc(simpleText(d))}</pre><button class="btn sub" onclick="copyText($('#simpleOut').textContent)">コピー</button></div>`;
+  $('#oddArea').innerHTML=h;
+  document.querySelectorAll('.oddIn').forEach(el=>el.addEventListener('change',e=>{const k=e.target.dataset.k; const v=num(e.target.value); if(v) odds[k]=v; else delete odds[k]; saveOdds(); renderOdds();}));
+}
+function pickHtml(x,i,type){
+  const cb=x.cb; const P=players; const sc=scenarioMain(cb);
+  const aim = type==='hon'
+    ? `狙い：評価上位の順当決着（${SCN[sc]}）／成立条件：${players[cb.a-1].name}が${typeName(R.sv[cb.a-1])==='先行型'?'主導権':'好位'}から抜け出す`
+    : `崩壊プロセス：${(R.onT.filter(t=>t.ben.includes(cb.a)||t.ben.includes(cb.b))[0]||R.onT[0]||{text:'—'}).text}`;
+  const gap=x.o?cb.p/(0.75/x.o):null;
+  return `<div class="pick ${type}"><div class="combo">${i}．${[cb.a,cb.b,cb.c].map(car).join(' ')} <span style="font-size:15px">${cb.k}</span></div>
+  <div class="meta">${esc(aim)}</div>
+  <div class="meta">推定的中確率 <b>${pct(cb.p,2)}</b>／オッズ ${x.o?x.o+'倍':'未入力'}／期待値指数 <span class="ev ${evClass(x.ev)}">${x.ev!=null?x.ev.toFixed(2):'—'}</span>${gap&&gap>=3?`<br>乖離${gap.toFixed(1)}倍：${esc(x.reason||reasonFor(cb)||'')}`:''}</div>
+  <label style="display:flex;align-items:center;gap:6px;margin-top:6px;color:var(--tx)"><input type="checkbox" class="chk buyChk" data-k="${cb.k}" ${bought.has(cb.k)?'checked':''} onchange="toggleBuy(this)">買った</label></div>`;
+}
+let bought=new Set();
+function toggleBuy(el){el.checked?bought.add(el.dataset.k):bought.delete(el.dataset.k);}
+function candTable(title,list){
+  let h=`<h3>${title}</h3><div class="scroll"><table class="cand"><tr><th>目</th><th>確率</th><th>主シナリオ</th><th>オッズ</th><th>期待値</th></tr>`;
+  list.forEach(cb=>{const ev=evOf(cb); h+=`<tr><td><b>${cb.k}</b></td><td>${pct(cb.p,2)}</td><td>${scenarioMain(cb)}</td><td><input class="oddIn" data-k="${cb.k}" inputmode="decimal" value="${odds[cb.k]??''}"></td><td class="ev ${evClass(ev)}">${ev!=null?ev.toFixed(2):'—'}</td></tr>`;});
+  return h+`</table></div>`;
+}
+function auditText(d){
+  const r=R; let t='';
+  const h1=r.honC[0];
+  if(h1){ const rev=r.combos.find(c=>c.a===h1.b&&c.b===h1.a&&c.c===h1.c); const hm=r.combos.filter(c=>c.a===h1.a&&c.b===h1.b&&c.c!==h1.c).sort((a,b)=>b.p-a.p)[0];
+    t+=`<p>1・2着折り返し：${h1.k} ${pct(h1.p,2)} ／ ${rev.k} ${pct(rev.p,2)}${rev.p>h1.p*0.6?'（折り返しも十分ある）':''}<br>ヒモ抜け：3着の次点は${hm?hm.k+'（'+pct(hm.p,2)+'）':'—'}</p>`; }
+  const top3sum=r.combos.slice(0,5).reduce((a,c)=>a+c.p,0);
+  t+=`<p class="note">上位5目の合計確率 ${pct(top3sum,1)}。${top3sum<0.25?'混戦で絞りにくいレース。':'上位に確率が集中。'}</p>`;
+  if(d.anyOdds){ const g=[...d.honSel,...d.anaSel].filter(x=>x.o&&x.cb.p/(0.75/x.o)>=3);
+    t+= g.length?`<p>市場との乖離（3倍以上）：<br>${g.map(x=>`${x.cb.k}：${esc(x.reason||reasonFor(x.cb)||'説明不可→除外対象')}`).join('<br>')}</p>`:`<p class="note">3倍以上の乖離がある選択目はなし。</p>`; }
+  else t+=`<p class="note">オッズ未入力のため乖離監査は未実施。</p>`;
+  return t;
+}
+function simpleText(d){
+  const r=R,i=r.info; const f=x=>`${x.cb.k}（${x.o?x.o+'倍':'—'}/期待値${x.ev!=null?x.ev.toFixed(2):'—'}）`;
+  return `【${i.place||'?'} ${i.rno||'?'}R】ガールズ7車立て／${i.weather||'天候未確認'}・風${i.windSp||0}m
+想定初手（前→後）：${r.line.join('-')}${r.lineEst?'（推定）':''}
+該当トリガー：${r.onT.length?r.onT.map(t=>'⑩①②③④⑤⑥⑦⑧⑨'[t.id%10]).join(''):'なし'}
+シナリオ確率：${Object.keys(r.sc).map(k=>k+pct(r.sc[k],0)).join('／')}
+本命2点：${d.honSel.length?d.honSel.map((x,k)=>`${k+1}. ${f(x)}`).join(' '):'該当なし'}
+穴3点：${d.anaSel.length?d.anaSel.map((x,k)=>`${k+3}. ${f(x)}`).join(' '):'該当なし'}
+分類【${d.cls==='暫定'?'暫定':d.cls}】／${d.judge}：${d.why}`;
+}
+
+/* ========== 記録・振り返り ========== */
+function loadHist(){try{return JSON.parse(localStorage.getItem(LS('hist'))||'[]');}catch(e){return [];}}
+function saveHist(h){try{localStorage.setItem(LS('hist'),JSON.stringify(h));}catch(e){}}
+function saveRecord(){
+  if(!R||!R.decision){toast('先に予想を出してください');return;}
+  const d=R.decision, i=R.info, unit=num($('#unit').value)||100;
+  const res=norm($('#resCombo').value).replace(/[^1-7]/g,'').split('').join('-');
+  const pay=num($('#resPay').value);
+  const picks=[...d.honSel.map(x=>({k:x.cb.k,t:'本命',o:x.o||null,p:x.cb.p})),...d.anaSel.map(x=>({k:x.cb.k,t:'穴',o:x.o||null,p:x.cb.p}))];
+  picks.forEach(p=>p.buy=bought.has(p.k));
+  const buyN=picks.filter(p=>p.buy).length;
+  const hit=res.length===5&&picks.some(p=>p.buy&&p.k===res);
+  const rec={id:Date.now(),place:i.place,date:i.date,rno:i.rno,cls:d.cls,picks,unit,result:res.length===5?res:'',pay:pay||0,cost:buyN*unit,ret:hit&&pay?pay*unit/100:0};
+  const h=loadHist(); h.unshift(rec); saveHist(h);
+  renderReview(res); renderHist(); toast('記録しました');
+}
+function renderReview(res){
+  if(!R||res.length!==5){$('#reviewArea').innerHTML='';return;}
+  const [a,b,c]=res.split('-').map(Number); const cb=R.combos.find(x=>x.k===res);
+  const P=players; let t=`<h3>振り返り</h3><p>結果 ${res}：推定 ${pct(cb.p,2)}（120通り中 ${cb.r}位）／主シナリオ ${scenarioMain(cb)}（${SCN[scenarioMain(cb)]}）</p>`;
+  const list=[];
+  const wr=R.rank[a];
+  if(wr>=4&&!R.ben.has(a)) list.push(`②能力・脚力評価／⑦穴発掘：1着${a}番${P[a-1].name}は評価${wr}位で、どのトリガーの受益者にも入っていなかった。直近・気配・コメントの読み取りを見直す（ただし事前データで予測不能なら後知恵にしない）`);
+  if(R.pos[a]!=null&&R.lineEst) list.push('③初手隊列：並びが推定だった。データ分析の並び予想を必ず貼り付ける');
+  const inC=[...R.honC,...R.anaC].some(x=>x.k===res), inSel=[...R.decision.honSel,...R.decision.anaSel].some(x=>x.cb.k===res);
+  if(inC&&!inSel) list.push('⑧期待値・点数配分：候補には入っていたが最終選択から外れた。オッズ条件・乖離ルールで落ちていないか確認');
+  if(R.rank[a]<=2&&R.rank[b]<=3&&!inSel) list.push('⑥本命選定：順当決着だったのに本命に入らず。トリガミ除外や期待値条件が厳しすぎないか確認');
+  if(!list.length) list.push('大きなズレなし。同じ手順を継続');
+  t+='<ul>'+list.slice(0,3).map(x=>`<li style="font-size:13px">${esc(x)}</li>`).join('')+'</ul>';
+  $('#reviewArea').innerHTML=t;
+}
+function renderHist(){
+  const h=loadHist(); let cost=0,ret=0,hitN=0,raceN=0;
+  h.forEach(r=>{cost+=r.cost;ret+=r.ret;if(r.cost>0)raceN++;if(r.ret>0)hitN++;});
+  $('#sumArea').innerHTML=`<p>購入レース ${raceN}／的中 ${hitN}（${raceN?pct(hitN/raceN,0):'—'}）<br>投資 ${cost.toLocaleString()}円／払戻 ${ret.toLocaleString()}円／回収率 <b>${cost?pct(ret/cost,0):'—'}</b>／収支 <b class="${ret-cost>=0?'hit':'miss'}">${(ret-cost).toLocaleString()}円</b></p>`;
+  $('#histArea').innerHTML=h.slice(0,50).map(r=>`<div class="hist"><b>${esc(r.date||'')} ${esc(r.place||'')} ${esc(r.rno||'')}R</b>【${r.cls}】<br>${r.picks.map(p=>`<span class="badge ${p.buy?'b-on':'b-off'}">${p.t} ${p.k}${p.o?' '+p.o+'倍':''}</span>`).join('')}<br>結果：${r.result||'未入力'} ${r.result?(r.ret>0?`<span class="hit">的中 +${r.ret.toLocaleString()}円</span>`:`<span class="miss">不的中</span>`):''}　<a href="#" onclick="editRes(${r.id});return false" style="color:var(--bl)">結果を入力/修正</a> <a href="#" onclick="delRec(${r.id});return false" style="color:var(--sub)">削除</a></div>`).join('');
+}
+function editRes(id){
+  const h=loadHist(); const r=h.find(x=>x.id===id); if(!r) return;
+  const res=prompt('結果（例：4-6-1）',r.result||''); if(res==null) return;
+  const pay=prompt('払戻（100円あたり）',r.pay||'');
+  r.result=norm(res).replace(/[^1-7]/g,'').split('').join('-'); r.pay=num(pay)||0;
+  r.ret=r.picks.some(p=>p.buy&&p.k===r.result)&&r.pay?r.pay*r.unit/100:0;
+  saveHist(h); renderHist();
+}
+function delRec(id){ if(!confirm('この記録を削除しますか？')) return; saveHist(loadHist().filter(x=>x.id!==id)); renderHist(); }
+
+/* ========== Claude用コピー ========== */
+function copyText(t){
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(()=>toast('コピーしました')).catch(()=>fallbackCopy(t));} else fallbackCopy(t);
+}
+function fallbackCopy(t){const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.focus();a.select();try{document.execCommand('copy');toast('コピーしました');}catch(e){toast('コピーできませんでした');}a.remove();}
+function claudeText(){
+  const i={place:$('#place').value,date:$('#rdate').value,rno:$('#rno').value};
+  let t=$('#prompt').value+`\n\n---\n# 予想依頼\n${i.place||'?'} ${i.date||''} ${i.rno||'?'}R（詳細モードで）\n周長${$('#bank').value}m／みなし直線${$('#straight').value||'未確認'}m／天候${$('#weather').value||'未確認'}／風 ${$('#windDir').selectedOptions[0].text} ${$('#windSp').value||0}m／当日傾向 ${$('#trend').selectedOptions[0].text}\n`;
+  t+=`\n## 出走表\n${$('#txEntry').value}\n\n## 直近成績\n${$('#txRecent').value||'未提供'}\n\n## コメント\n${$('#txComment').value||'未提供'}\n\n## データ分析\n${$('#txData').value||'未提供'}\n`;
+  if(Object.keys(odds).length) t+=`\n## 三連単オッズ（Step5でのみ使用）\n${Object.entries(odds).map(([k,v])=>k+' '+v).join('\n')}\n`;
+  if(R&&R.decision) t+=`\n## 参考：アプリの機械予想（点数計算）\n${simpleText(R.decision)}\n`;
+  return t;
+}
+
+/* ========== 保存・タブ ========== */
+const SAVE_IDS=['place','rdate','rno','bank','straight','weather','windDir','windSp','trend','txEntry','txRecent','txComment','txData','narabiIn','unit'];
+function saveInputs(){try{const o={};SAVE_IDS.forEach(id=>o[id]=$('#'+id).value);localStorage.setItem(LS('in'),JSON.stringify(o));}catch(e){}}
+function loadInputs(){try{const o=JSON.parse(localStorage.getItem(LS('in'))||'{}');SAVE_IDS.forEach(id=>{if(o[id]!=null)$('#'+id).value=o[id];});}catch(e){}}
+function saveOdds(){try{localStorage.setItem(LS('odds'),JSON.stringify(odds));}catch(e){}}
+function showTab(id){document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.id===id));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===id));window.scrollTo(0,0);}
+
+document.querySelectorAll('#nav button').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.t)));
+$('#btnRead').addEventListener('click',()=>{odds={};bought=new Set();saveOdds();readAll();});
+$('#btnClear').addEventListener('click',()=>{if(!confirm('入力をクリアしますか？'))return;['place','rno','straight','weather','windSp','txEntry','txRecent','txComment','txData','narabiIn','txOdds'].forEach(id=>$('#'+id).value='');odds={};bought=new Set();saveOdds();saveInputs();toast('クリアしました');});
+$('#btnCalc').addEventListener('click',()=>{tableToPlayers();saveInputs();analyze();});
+$('#btnOdds').addEventListener('click',()=>{const c=parseOddsText($('#txOdds').value);saveOdds();if(R)renderOdds();toast(c?`${c}件のオッズを反映`:'オッズを読み取れませんでした');});
+$('#btnSave').addEventListener('click',saveRecord);
+$('#btnHistClear').addEventListener('click',()=>{if(confirm('記録を全部消しますか？')){saveHist([]);renderHist();}});
+$('#btnPrSave').addEventListener('click',()=>{try{localStorage.setItem(LS('prompt'),$('#prompt').value);}catch(e){}toast('保存しました');});
+$('#btnPrReset').addEventListener('click',()=>{if(confirm('初期プロンプトに戻しますか？')){$('#prompt').value=DEFAULT_PROMPT;try{localStorage.removeItem(LS('prompt'));}catch(e){}}});
+$('#btnCopyClaude').addEventListener('click',()=>copyText(claudeText()));
+SAVE_IDS.forEach(id=>$('#'+id).addEventListener('change',saveInputs));
+
+(function init(){
+  let pr=null; try{pr=localStorage.getItem(LS('prompt'));}catch(e){}
+  $('#prompt').value=pr||DEFAULT_PROMPT;
+  loadInputs();
+  try{odds=JSON.parse(localStorage.getItem(LS('odds'))||'{}');}catch(e){odds={};}
+  if(!$('#rdate').value){const d=new Date();$('#rdate').value=d.toISOString().slice(0,10);}
+  renderTable(); renderHist();
+})();
+</script>
+</body>
+</html>
