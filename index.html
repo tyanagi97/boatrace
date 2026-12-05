@@ -484,6 +484,7 @@
         <button onclick="closeModal('promptModal')" class="text-slate-400 hover:text-white p-1.5 text-lg">✕</button>
       </div>
       <div class="p-4 overflow-y-auto space-y-3 text-xs">
+        <button onclick="copyPromptAllText()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-navy-950 font-extrabold">📋 プロンプト全文をコピー（読める形）</button>
         <div class="flex items-center gap-2">
           <label class="font-bold text-slate-300 shrink-0">最大点数</label>
           <input type="number" id="maxPointsInput" min="1" max="20" step="1"
@@ -536,6 +537,10 @@
         <button onclick="closeModal('statsModal')" class="text-slate-400 hover:text-white p-1.5 text-lg">✕</button>
       </div>
       <div class="p-4 overflow-y-auto space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="openModal('improveModal')" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-navy-950 font-extrabold leading-tight">📈 振り返りから<br>プロンプト改善</button>
+          <button onclick="openModal('refRaceModal')" class="py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white font-extrabold leading-tight">📚 予想してない<br>レースを記録（<span id="refCountLabel">0</span>件）</button>
+        </div>
         <div class="grid grid-cols-3 gap-1 bg-navy-950 p-1 rounded-xl border border-slate-700">
           <button onclick="setStatsRange('today')" id="range-today">今日</button>
           <button onclick="setStatsRange('month')" id="range-month">今月</button>
@@ -551,6 +556,70 @@
           <button onclick="copyHistoryTsv()" class="px-2.5 py-1 rounded-lg bg-navy-800 text-sky-300 text-[11px] font-bold border border-sky-500/30">Excel用にコピー</button>
         </div>
         <div id="statsList" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. 予想していないレースの記録（参考データ） -->
+  <div id="refRaceModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-card w-full max-w-lg max-h-[90vh] rounded-2xl flex flex-col border border-indigo-500/40 shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-700 shrink-0">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-indigo-300">📚 予想していないレースを記録</h3>
+          <p class="text-[10px] text-slate-400">収支には入りません。プロンプト改善の分析材料として使います</p>
+        </div>
+        <button onclick="closeModal('refRaceModal')" class="text-slate-400 hover:text-white p-1.5 text-lg">✕</button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-2">
+          <label class="text-[11px] font-bold text-slate-400">日付
+            <input type="date" id="refDate" class="w-full mt-0.5 rounded-xl bg-navy-950 border border-slate-700 text-white text-base px-2 py-2">
+          </label>
+          <label class="text-[11px] font-bold text-slate-400">条件（任意）
+            <input type="text" id="refCondition" placeholder="例：まくられイン" class="w-full mt-0.5 rounded-xl bg-navy-950 border border-slate-700 text-white text-base px-2 py-2">
+          </label>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-bold text-slate-300">結果のテキスト（複数レースまとめてOK）</span>
+            <button type="button" onclick="pasteRefFromClipboard()" class="px-2.5 py-1 rounded-lg bg-sky-600 text-white text-[11px] font-bold">📋 貼り付け</button>
+          </div>
+          <textarea id="refText" rows="6" placeholder="レース結果のページをコピーして貼り付け（着順・決まり手・払戻）。出走表の情報も一緒に貼ると分析が深くなります"
+            class="w-full rounded-xl bg-navy-950 border border-slate-700 text-slate-100 text-base sm:text-sm p-2.5 leading-relaxed focus:outline-none focus:border-indigo-400"></textarea>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-bold text-slate-300">画像（任意・最大4枚）<span id="refImgCount" class="font-mono text-indigo-300 ml-1">0/4</span></span>
+            <button type="button" onclick="document.getElementById('refFileInput').click()" class="px-2.5 py-1 rounded-lg bg-navy-800 border border-slate-600 text-slate-200 text-[11px] font-bold">画像を選ぶ</button>
+            <input type="file" id="refFileInput" accept="image/*" multiple class="hidden" onchange="addRefImages(event)">
+          </div>
+          <div id="refThumbs" class="grid grid-cols-4 gap-1.5 empty:hidden"></div>
+        </div>
+        <button id="refSaveBtn" onclick="saveRefRaces()" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-extrabold">AIで読み取って記録する</button>
+        <div class="flex items-center justify-between pt-1">
+          <h4 class="font-extrabold text-slate-200">記録した参考レース</h4>
+          <span class="text-[11px] text-slate-400" id="refListCount"></span>
+        </div>
+        <div id="refList" class="space-y-1.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. 振り返りからプロンプト改善 -->
+  <div id="improveModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-card w-full max-w-2xl max-h-[92vh] rounded-2xl flex flex-col border border-amber-500/40 shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-700 shrink-0">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-amber-300">📈 振り返りからプロンプト改善</h3>
+          <p class="text-[10px] text-slate-400">AIが修正案を出します。確認して、良ければ反映してください</p>
+        </div>
+        <button onclick="closeModal('improveModal')" class="text-slate-400 hover:text-white p-1.5 text-lg">✕</button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-3 text-xs">
+        <div id="improveDataInfo" class="rounded-xl bg-navy-950/90 border border-slate-800 p-3 space-y-1"></div>
+        <button id="improveRunBtn" onclick="runImprove()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-navy-950 font-extrabold">AIに分析してもらう</button>
+        <button id="improveUndoBtn" onclick="undoPromptImprove()" class="hidden w-full py-2 rounded-xl bg-navy-800 border border-slate-600 text-slate-200 font-bold">↩ 前回の反映を元に戻す</button>
+        <div id="improveResult" class="space-y-3"></div>
       </div>
     </div>
   </div>
@@ -759,6 +828,39 @@
       showToast('初期値を入れました。「保存する」で確定します', 'info');
     }
 
+    // クリップボードへコピー（iPhone Safari対応：新しい方式→だめなら従来方式）
+    async function copyText(text, okMsg) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast(okMsg, 'success');
+        return;
+      } catch (e) {}
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+      try { document.execCommand('copy') ? showToast(okMsg, 'success') : showToast('コピーできませんでした', 'error'); }
+      catch (e) { showToast('コピーできませんでした', 'error'); }
+      document.body.removeChild(ta);
+    }
+
+    // 編集画面に入っている内容（保存前でも）を、見出しつきの読める文章でコピー
+    function copyPromptAllText() {
+      const v = (id) => document.getElementById(id).value.trim();
+      const text = [
+        `【最大点数】${v('maxPointsInput') || appState.maxPoints}点`,
+        '',
+        '【共通ルール】', v('prompt_common'),
+        '',
+        '【フェーズ1：展示前予想】', v('prompt_p1'),
+        '',
+        '【フェーズ2：展示後・最終結論】', v('prompt_p2'),
+        '',
+        '【フェーズ3：結果検証】', v('prompt_p3')
+      ].join('\n');
+      copyText(text, 'プロンプト全文をコピーしました');
+    }
+
     function copyPromptBackup() {
       const data = JSON.stringify({
         maxPoints: parseInt(document.getElementById('maxPointsInput').value, 10) || 10,
@@ -868,6 +970,8 @@
       if (!el) return;
       if (id === 'settingsModal') updateSettingsUI();
       if (id === 'statsModal') renderStats();
+      if (id === 'refRaceModal') openRefRaceModal();
+      if (id === 'improveModal') openImproveModal();
       if (id === 'promptModal') fillPromptForm({ maxPoints: appState.maxPoints, prompts: appState.prompts });
       if (id === 'refModal') renderRefModalContent(document.getElementById('refSearchInput').value || '');
       el.classList.remove('hidden');
@@ -1337,70 +1441,7 @@ ${fill(pr.p3)}`;
       const timerId = setInterval(() => { timerEl.textContent = `経過 ${Math.floor((Date.now() - t0) / 1000)}秒`; }, 1000);
 
       try {
-        const parts = [
-          { text: buildPrompt(phase) },
-          ...imgs.map(img => ({ inline_data: { mime_type: img.mimeType, data: img.base64 } }))
-        ];
-        const legacySchema = getResponseSchema(phase);
-        const jsonSchema = toJsonSchema(legacySchema);
-        // Gemini APIの書き方の違いに備え、新しい形式から順に試す
-        let variants = [
-          { name: 'responseFormat', gen: { responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: jsonSchema } } } },
-          { name: 'responseJsonSchema', gen: { responseMimeType: 'application/json', responseJsonSchema: jsonSchema } },
-          { name: 'responseSchema', gen: { responseMimeType: 'application/json', responseSchema: legacySchema } },
-          { name: 'promptOnly', gen: null }
-        ];
-        // 前回うまくいった送り方を最初に試す（無駄な往復を減らす）
-        const okVariant = localStorage.getItem('br_ok_variant');
-        if (okVariant) variants = [...variants.filter(v => v.name === okVariant), ...variants.filter(v => v.name !== okVariant)];
-        // AIの「考える量」（速さ優先なら少なめ）
-        const thinkKey = `br_nothink_${appState.model}`;
-        let useThink = appState.speed !== 'medium' && !localStorage.getItem(thinkKey);
-        const thinkCfg = () => {
-          if (!useThink) return null;
-          if (/gemini-2\./.test(appState.model)) return { thinkingBudget: appState.speed === 'low' ? 1024 : 8192 };
-          return { thinkingLevel: appState.speed };
-        };
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${appState.model}:generateContent?key=${encodeURIComponent(appState.apiKey)}`;
-        let data = null;
-        let lastErr = null;
-        for (let vi = 0; vi < variants.length; vi++) {
-          const v = variants[vi];
-          const vParts = v.gen ? parts : [
-            { text: parts[0].text + '\n\n【出力JSONの形式（このキー構成で、JSONだけを返す）】\n' + JSON.stringify(jsonSchema) },
-            ...parts.slice(1)
-          ];
-          const payload = { contents: [{ role: 'user', parts: vParts }] };
-          const tc = thinkCfg();
-          if (v.gen || tc) payload.generationConfig = { ...(v.gen || {}), ...(tc ? { thinkingConfig: tc } : {}) };
-          try {
-            data = await fetchWithRetry(url, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload)
-            });
-            try { localStorage.setItem('br_ok_variant', v.name); } catch (e) {}
-            break;
-          } catch (e) {
-            lastErr = e;
-            // 「考える量」の指定に未対応のモデルなら、指定を外して同じ形式でやり直す
-            if (useThink && /thinking/i.test(e.message)) {
-              useThink = false;
-              try { localStorage.setItem(thinkKey, '1'); } catch (x) {}
-              vi--;
-              continue;
-            }
-            // APIキー・利用上限・モデル名の問題は書き方を変えても直らないので即終了
-            if (/API key|API_KEY|PERMISSION|quota|RESOURCE_EXHAUSTED|is not found|not supported for generateContent|タイムアウト|回数制限|混雑|通信|［429］|［5\d\d］/i.test(e.message)) throw e;
-            console.warn(`形式 ${v.name} で失敗:`, e.message);
-          }
-        }
-        if (!data) throw lastErr || new Error('APIリクエストに失敗しました');
-
-        const rawText = (data?.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('');
-        if (!rawText) throw new Error('AIからの応答が空でした。画像の鮮明度やAPIキーを確認してください。');
-
-        const parsed = parseJsonLoose(rawText);
+        const parsed = await geminiJson(buildPrompt(phase), imgs, getResponseSchema(phase));
         appState.reports[phase] = parsed;
 
         // フェーズ1ならロック保存
@@ -1427,6 +1468,75 @@ ${fill(pr.p3)}`;
         btn.classList.remove('opacity-50', 'cursor-not-allowed');
         loadingCard.classList.add('hidden');
       }
+    }
+
+    // =========================================================================
+    // 5-1. Gemini呼び出し（共通）：プロンプト・画像・出力形式を渡すとJSONで返す
+    // =========================================================================
+    async function geminiJson(promptText, imgs, legacySchema) {
+      const parts = [
+        { text: promptText },
+        ...(imgs || []).map(img => ({ inline_data: { mime_type: img.mimeType, data: img.base64 } }))
+      ];
+      const jsonSchema = toJsonSchema(legacySchema);
+      // Gemini APIの書き方の違いに備え、新しい形式から順に試す
+      let variants = [
+        { name: 'responseFormat', gen: { responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: jsonSchema } } } },
+        { name: 'responseJsonSchema', gen: { responseMimeType: 'application/json', responseJsonSchema: jsonSchema } },
+        { name: 'responseSchema', gen: { responseMimeType: 'application/json', responseSchema: legacySchema } },
+        { name: 'promptOnly', gen: null }
+      ];
+      // 前回うまくいった送り方を最初に試す（無駄な往復を減らす）
+      const okVariant = localStorage.getItem('br_ok_variant');
+      if (okVariant) variants = [...variants.filter(v => v.name === okVariant), ...variants.filter(v => v.name !== okVariant)];
+      // AIの「考える量」（速さ優先なら少なめ）
+      const thinkKey = `br_nothink_${appState.model}`;
+      let useThink = appState.speed !== 'medium' && !localStorage.getItem(thinkKey);
+      const thinkCfg = () => {
+        if (!useThink) return null;
+        if (/gemini-2\./.test(appState.model)) return { thinkingBudget: appState.speed === 'low' ? 1024 : 8192 };
+        return { thinkingLevel: appState.speed };
+      };
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${appState.model}:generateContent?key=${encodeURIComponent(appState.apiKey)}`;
+      let data = null;
+      let lastErr = null;
+      for (let vi = 0; vi < variants.length; vi++) {
+        const v = variants[vi];
+        const vParts = v.gen ? parts : [
+          { text: parts[0].text + '\n\n【出力JSONの形式（このキー構成で、JSONだけを返す）】\n' + JSON.stringify(jsonSchema) },
+          ...parts.slice(1)
+        ];
+        const payload = { contents: [{ role: 'user', parts: vParts }] };
+        const tc = thinkCfg();
+        if (v.gen || tc) payload.generationConfig = { ...(v.gen || {}), ...(tc ? { thinkingConfig: tc } : {}) };
+        try {
+          data = await fetchWithRetry(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          try { localStorage.setItem('br_ok_variant', v.name); } catch (e) {}
+          break;
+        } catch (e) {
+          lastErr = e;
+          // 「考える量」の指定に未対応のモデルなら、指定を外して同じ形式でやり直す
+          if (useThink && /thinking/i.test(e.message)) {
+            useThink = false;
+            try { localStorage.setItem(thinkKey, '1'); } catch (x) {}
+            vi--;
+            continue;
+          }
+          // APIキー・利用上限・モデル名の問題は書き方を変えても直らないので即終了
+          if (/API key|API_KEY|PERMISSION|quota|RESOURCE_EXHAUSTED|is not found|not supported for generateContent|タイムアウト|回数制限|混雑|通信|［429］|［5\d\d］/i.test(e.message)) throw e;
+          console.warn(`形式 ${v.name} で失敗:`, e.message);
+        }
+      }
+      if (!data) throw lastErr || new Error('APIリクエストに失敗しました');
+
+      const rawText = (data?.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('');
+      if (!rawText) throw new Error('AIからの応答が空でした。画像の鮮明度やAPIキーを確認してください。');
+
+      return parseJsonLoose(rawText);
     }
 
     // 混雑・回数制限のときに順番に試す予備モデル（モデルごとに無料枠が別）
@@ -1476,7 +1586,11 @@ ${fill(pr.p3)}`;
       let r = await fetchOnce(u, options, tries);
       if (!r.ok && r.status === 400 && /thinking/i.test(r.msg)) {
         const o2 = withoutThinking(options);
-        if (o2) r = await fetchOnce(u, o2, tries);
+        if (o2) {
+          r = await fetchOnce(u, o2, tries);
+          // このモデルは「考える量」の指定に未対応と覚えて、次から指定しない
+          if (r.ok) { try { localStorage.setItem(`br_nothink_${model}`, '1'); } catch (e) {} }
+        }
       }
       return r;
     }
@@ -1532,7 +1646,7 @@ ${fill(pr.p3)}`;
       try { return JSON.parse(localStorage.getItem('br_history') || '[]') || []; } catch (e) { return []; }
     }
     function saveHistory(list) {
-      try { localStorage.setItem('br_history', JSON.stringify(list.slice(-2000))); }
+      try { localStorage.setItem('br_history', JSON.stringify(list.slice(-1000))); }
       catch (e) { showToast('履歴を保存できませんでした', 'error'); }
     }
     const VENUES = ['桐生','戸田','江戸川','平和島','多摩川','浜名湖','蒲郡','常滑','津','三国','びわこ','住之江','尼崎','鳴門','丸亀','児島','宮島','徳山','下関','若松','芦屋','福岡','唐津','大村'];
@@ -1563,6 +1677,13 @@ ${fill(pr.p3)}`;
     const normCombo = (s) => (String(s || '').match(/[1-6]/g) || []).slice(0, 3).join('-');
     const yen = (n) => `${Math.round(Number(n) || 0).toLocaleString()}円`;
 
+    // メモ欄の「条件：まくられイン」のような書き込みを拾う
+    function extractCondition() {
+      const all = Object.values(appState.memos || {}).join('\n');
+      const m = all.match(/条件[:：]\s*([^\n、,]+)/);
+      return m ? m[1].trim().slice(0, 30) : '';
+    }
+
     function saveRaceRecord(res) {
       const p2 = appState.reports[2];
       const verdict = p2 ? (p2.finalVerdict || '') : '';
@@ -1589,7 +1710,22 @@ ${fill(pr.p3)}`;
         venue: detectVenue(res.raceHeader || (appState.reports[1] && appState.reports[1].raceHeader)),
         raceNum: document.getElementById('raceNumSelect').value || recRaceNum({ race: res.raceHeader || (appState.reports[1] && appState.reports[1].raceHeader) }),
         bets, stake, result, payoutPer100, ret,
-        hit: !!hitBet
+        hit: !!hitBet,
+        // 振り返り用（プロンプト改善の分析に使う）
+        review: {
+          condition: extractCondition(),
+          pre: (appState.lockedPhase1Summary || '').slice(0, 300),
+          formation: p2 ? (p2.formationPattern || '') : '',
+          aiBets: p2 ? (p2.bets || []).map(b => normCombo(b.combo)) : [],
+          anaBets: p2 ? (p2.anaBets || []).map(b => normCombo(b.combo)) : [],
+          technique: res.winningTechnique || '',
+          postHit: res.postHitStatus || '',
+          preHit: res.preHitStatus || '',
+          tags: (res.tags || []).slice(0, 6),
+          scenarioReview: String(res.scenarioReview || '').slice(0, 400),
+          narrowingReview: String(res.narrowingReview || '').slice(0, 400),
+          checklist: (res.nextActionChecklist || []).slice(0, 5)
+        }
       };
       const list = loadHistory().filter(r => r.id !== rec.id);
       list.push(rec);
@@ -1625,6 +1761,7 @@ ${fill(pr.p3)}`;
 
     function renderStats() {
       const range = appState.statsRange || 'all';
+      document.getElementById('refCountLabel').textContent = loadRefs().length;
       ['today', 'month', 'all'].forEach(r => {
         document.getElementById(`range-${r}`).className = `py-2 rounded-lg text-xs font-bold ${r === range ? 'bg-emerald-600 text-white' : 'text-slate-400'}`;
       });
@@ -1791,6 +1928,382 @@ ${fill(pr.p3)}`;
       try { document.execCommand('copy'); showToast('履歴をコピーしました（Excelにそのまま貼れます）', 'success'); }
       catch (e) { showToast('コピーに失敗しました', 'error'); }
       document.body.removeChild(ta);
+    }
+
+    // =========================================================================
+    // 5-3. 予想していないレースの記録（参考データ・収支には入れない）
+    // =========================================================================
+    let refImages = [];
+
+    function loadRefs() {
+      try { return JSON.parse(localStorage.getItem('br_refs') || '[]') || []; } catch (e) { return []; }
+    }
+    function saveRefs(list) {
+      try { localStorage.setItem('br_refs', JSON.stringify(list.slice(-500))); }
+      catch (e) { showToast('参考レースを保存できませんでした（容量不足の可能性）', 'error'); }
+    }
+
+    function openRefRaceModal() {
+      const d = document.getElementById('refDate');
+      if (!d.value) d.value = localDate();
+      renderRefThumbs();
+      renderRefList();
+    }
+
+    async function pasteRefFromClipboard() {
+      try {
+        const t = (await navigator.clipboard.readText() || '').trim();
+        if (!t) { showToast('コピーされた文字がありません', 'warn'); return; }
+        const el = document.getElementById('refText');
+        el.value = (el.value.trim() ? el.value.trim() + '\n\n-----\n' : '') + t;
+        showToast('貼り付けました', 'success');
+      } catch (e) {
+        showToast('読み込めませんでした。欄を長押しして「ペースト」で貼ってください', 'warn');
+        document.getElementById('refText').focus();
+      }
+    }
+
+    async function addRefImages(event) {
+      const files = [...(event.target.files || [])].filter(f => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+      event.target.value = '';
+      const room = 4 - refImages.length;
+      if (room <= 0) { showToast('画像は4枚までです', 'warn'); return; }
+      for (const f of files.slice(0, room)) {
+        try { refImages.push({ id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`, ...(await resizeImage(f)) }); }
+        catch (e) { showToast(`「${f.name}」を読み込めませんでした`, 'error'); }
+      }
+      renderRefThumbs();
+    }
+
+    function removeRefImage(id) {
+      refImages = refImages.filter(i => i.id !== id);
+      renderRefThumbs();
+    }
+
+    function renderRefThumbs() {
+      document.getElementById('refImgCount').textContent = `${refImages.length}/4`;
+      document.getElementById('refThumbs').innerHTML = refImages.map(i => `
+        <div class="relative aspect-square rounded-lg overflow-hidden border border-slate-700">
+          <img src="${i.dataUrl}" class="w-full h-full object-cover">
+          <button type="button" onclick="removeRefImage('${i.id}')" class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-black/70 text-white text-[10px] font-bold">✕</button>
+        </div>`).join('');
+    }
+
+    function refSchema() {
+      const S = { type: 'STRING' };
+      return {
+        type: 'OBJECT',
+        properties: {
+          races: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                raceHeader: S, venue: S, raceNum: S, entry: S,
+                resultCombo: S, winningTechnique: S, payout: S,
+                popularity: S, preRaceNote: S, summary: S,
+                tags: { type: 'ARRAY', items: S }
+              },
+              required: ['raceHeader', 'venue', 'raceNum', 'resultCombo', 'winningTechnique', 'payout', 'summary', 'tags']
+            }
+          }
+        },
+        required: ['races']
+      };
+    }
+
+    async function saveRefRaces() {
+      const text = document.getElementById('refText').value.trim();
+      if (!text && !refImages.length) { showToast('結果のテキストか画像を入れてください', 'warn'); return; }
+      if (!appState.apiKey) { showToast('先にGemini APIキーを設定してください', 'warn'); openModal('settingsModal'); return; }
+      if (appState.busy) { showToast('ほかの分析中です。終わってからもう一度押してください', 'warn'); return; }
+      const btn = document.getElementById('refSaveBtn');
+      const date = document.getElementById('refDate').value || localDate();
+      const condition = document.getElementById('refCondition').value.trim().slice(0, 30);
+      btn.disabled = true; appState.busy = true;
+      const label = btn.textContent;
+      btn.textContent = '読み取り中...';
+      try {
+        const prompt = `あなたはボートレース（競艇）の結果を整理するアシスタントです。出力はすべて日本語、指定したJSON形式のみで返してください。
+添付画像とテキストから、確定したレース結果を1レースずつ読み取って races に入れてください（複数レースあれば全部）。
+
+・venue：場名（桐生・戸田…大村のいずれか）。raceNum：「5R」の形。raceHeaderは「場名 レース番号 レース名」。
+・resultCombo：3連単の確定着順を「1-2-3」の枠番で。winningTechnique：決まり手（逃げ・差し・まくり・まくり差し・抜き・恵まれ）。payout：3連単の払戻（例「3,450円」）。
+・entry：進入隊形が分かれば「123/456」の形、分からなければ「情報なし」。popularity：3連単の人気が分かれば「5番人気」の形、分からなければ「情報なし」。
+・preRaceNote：出走表の情報があれば、1号艇の級別・勝率やモーター、F持ちなど展開に関係する点を短く。無ければ「情報なし」。
+・summary：どんな展開で決まったかを1〜2文で。
+・tags：「#イン逃げ」「#まくり」「#万舟」「#1号艇飛び」など振り返り用の短いタグを2〜4個。
+・読み取れない値は推測で埋めず「情報なし」と書く。結果が確定していないレースは入れない。
+
+【テキスト】
+${text || '（なし）'}`;
+        const out = await geminiJson(prompt, refImages, refSchema());
+        const races = (out.races || []).filter(r => normCombo(r.resultCombo).length === 5);
+        if (!races.length) throw new Error('確定した結果を読み取れませんでした。結果のページを入れてください。');
+        const list = loadRefs();
+        let added = 0;
+        races.forEach(r => {
+          const byLen = VENUES.slice().sort((x, y) => y.length - x.length);
+          const venue = VENUES.find(v => String(r.venue || '').trim() === v)
+            || byLen.find(v => String(r.venue || '').includes(v))
+            || byLen.find(v => String(r.raceHeader || '').includes(v)) || '不明';
+          const raceNum = recRaceNum({ raceNum: (String(r.raceNum || '').match(/(1[0-2]|[1-9])/) || [])[1] ? `${String(r.raceNum).match(/(1[0-2]|[1-9])/)[1]}R` : '', race: r.raceHeader });
+          const key = `${date}|${venue}|${raceNum}`;
+          const idx = list.findIndex(x => `${x.date}|${x.venue}|${x.raceNum}` === key && venue !== '不明' && raceNum);
+          const rec = {
+            id: `f${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            date, venue, raceNum, condition,
+            race: r.raceHeader || `${venue} ${raceNum}`,
+            entry: r.entry || '', result: normCombo(r.resultCombo),
+            technique: r.winningTechnique || '',
+            payoutPer100: parseInt(String(r.payout || '').replace(/[^\d]/g, ''), 10) || 0,
+            popularity: r.popularity || '', preRaceNote: String(r.preRaceNote || '').slice(0, 200),
+            summary: String(r.summary || '').slice(0, 200), tags: (r.tags || []).slice(0, 4)
+          };
+          if (idx >= 0) list[idx] = { ...rec, id: list[idx].id }; else { list.push(rec); added++; }
+        });
+        saveRefs(list);
+        document.getElementById('refText').value = '';
+        refImages = []; renderRefThumbs();
+        renderRefList();
+        showToast(`${races.length}レースを記録しました${added < races.length ? `（${races.length - added}件は上書き）` : ''}`, 'success');
+      } catch (e) {
+        console.error(e);
+        showToast(`エラー: ${e.message}`, 'error');
+      } finally {
+        btn.disabled = false; appState.busy = false; btn.textContent = label;
+      }
+    }
+
+    function renderRefList() {
+      const list = loadRefs();
+      document.getElementById('refListCount').textContent = `全${list.length}件`;
+      const lab = document.getElementById('refCountLabel'); if (lab) lab.textContent = list.length;
+      const el = document.getElementById('refList');
+      if (!list.length) { el.innerHTML = '<p class="text-center text-slate-400 py-4">まだありません</p>'; return; }
+      el.innerHTML = list.slice().reverse().slice(0, 50).map(r => `
+        <div class="rounded-lg bg-navy-950/80 border border-slate-800 p-2 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-[10px] text-slate-400">${escapeHtml(r.date)}${r.condition ? '｜' + escapeHtml(r.condition) : ''}｜${escapeHtml(r.technique)}</div>
+            <div class="font-bold text-white truncate">${escapeHtml(r.venue)} ${escapeHtml(r.raceNum)}　${formatComboBadges(r.result)}　<span class="font-mono text-amber-300">${r.payoutPer100 ? yen(r.payoutPer100) : ''}</span></div>
+          </div>
+          <button onclick="deleteRef('${r.id}')" class="shrink-0 px-2 py-1 rounded-md bg-rose-950 text-rose-300 text-[10px] font-bold border border-rose-500/30">削除</button>
+        </div>`).join('') + (list.length > 50 ? `<p class="text-center text-[10px] text-slate-500">新しい50件を表示中</p>` : '');
+    }
+
+    function deleteRef(id) {
+      const btn = event && event.target;
+      if (btn && btn.dataset.confirm !== '1') {
+        btn.dataset.confirm = '1'; btn.textContent = 'もう一度';
+        setTimeout(() => { if (btn) { btn.dataset.confirm = ''; btn.textContent = '削除'; } }, 3000);
+        return;
+      }
+      saveRefs(loadRefs().filter(r => r.id !== id));
+      renderRefList();
+    }
+
+    // =========================================================================
+    // 5-4. 振り返りからプロンプト改善（修正案を出し、確認してから反映）
+    // =========================================================================
+    let improveDraft = null;
+
+    function summarizeForImprove() {
+      const hist = loadHistory();
+      const bought = hist.filter(r => r.stake > 0);
+      const agg = (arr) => {
+        const st = arr.reduce((a, r) => a + r.stake, 0), rt = arr.reduce((a, r) => a + r.ret, 0);
+        return `${arr.length}件・的中${arr.filter(r => r.hit).length}件・回収率${st ? Math.round(rt / st * 100) : 0}%`;
+      };
+      const groupBy = (arr, keyFn) => {
+        const g = {};
+        arr.forEach(r => { const k = keyFn(r) || '未設定'; (g[k] = g[k] || []).push(r); });
+        return Object.entries(g).map(([k, v]) => `${k}：${agg(v)}`).join('／');
+      };
+      const lines = hist.slice(-60).map(r => {
+        const v = r.review || {};
+        return [
+          r.date, `${recVenue(r)} ${recRaceNum(r)}`, v.condition ? `条件:${v.condition}` : '',
+          `勝負度:${r.verdict}`, v.formation ? `組み方:${v.formation}` : '',
+          `AI買い目:${(v.aiBets || r.bets.map(b => b.combo)).join(' ')}`, v.anaBets && v.anaBets.length ? `穴:${v.anaBets.join(' ')}` : '',
+          `購入:${r.stake}円`, `結果:${r.result}(${v.technique || ''})`, `払戻:${r.payoutPer100}円/100円`,
+          r.stake > 0 ? (r.hit ? '的中' : '不的中') : '見送り',
+          v.preHit ? `展示前:${v.preHit}` : '', (v.tags || []).join(''),
+          v.scenarioReview ? `展開評:${v.scenarioReview}` : '', v.narrowingReview ? `絞り評:${v.narrowingReview}` : '',
+          v.checklist && v.checklist.length ? `改善:${v.checklist.join('・')}` : ''
+        ].filter(Boolean).join('｜');
+      });
+      const refs = loadRefs();
+      const refLines = refs.slice(-100).map(r => [
+        r.date, `${r.venue} ${r.raceNum}`, r.condition ? `条件:${r.condition}` : '', r.entry && r.entry !== '情報なし' ? `進入:${r.entry}` : '',
+        `結果:${r.result}(${r.technique})`, `払戻:${r.payoutPer100}円`, r.popularity && r.popularity !== '情報なし' ? r.popularity : '',
+        r.preRaceNote && r.preRaceNote !== '情報なし' ? `事前:${r.preRaceNote}` : '', r.summary, (r.tags || []).join('')
+      ].filter(Boolean).join('｜'));
+      const refIn = refs.filter(r => r.result.startsWith('1-')).length;
+      return {
+        histCount: hist.length, boughtCount: bought.length, refCount: refs.length,
+        stats: [
+          `全体：${agg(bought)}`,
+          `勝負度別：${groupBy(bought, r => (r.verdict.match(/^[SABC]/) || ['他'])[0])}`,
+          `開催場別：${groupBy(bought, recVenue)}`,
+          `条件別：${groupBy(bought, r => r.review && r.review.condition)}`,
+          refs.length ? `参考レース：${refs.length}件中 1号艇1着 ${refIn}件（${Math.round(refIn / refs.length * 100)}%）` : ''
+        ].filter(Boolean).join('\n'),
+        lines, refLines
+      };
+    }
+
+    function openImproveModal() {
+      const d = summarizeForImprove();
+      const enough = d.histCount + d.refCount >= 20;
+      document.getElementById('improveDataInfo').innerHTML = `
+        <div class="font-bold text-slate-200">分析に使うデータ</div>
+        <div class="text-slate-300">予想した記録：<b class="font-mono">${d.histCount}</b>件（うち購入 ${d.boughtCount}件）／参考レース：<b class="font-mono">${d.refCount}</b>件</div>
+        ${enough ? '' : '<div class="text-amber-300">⚠️ 合計20件未満です。たまたまの結果に引っぱられやすいので、修正案は参考程度に見てください。</div>'}`;
+      let prev = null; try { prev = JSON.parse(localStorage.getItem('br_prompts_prev') || 'null'); } catch (e) {}
+      document.getElementById('improveUndoBtn').classList.toggle('hidden', !prev);
+      if (improveDraft) renderImproveResult(); else document.getElementById('improveResult').innerHTML = '';
+    }
+
+    function improveSchema() {
+      const S = { type: 'STRING' };
+      return {
+        type: 'OBJECT',
+        properties: {
+          dataLevel: { type: 'STRING', enum: ['十分', 'やや不足', '不足'] },
+          summary: S,
+          findings: { type: 'ARRAY', items: { type: 'OBJECT', properties: { issue: S, evidence: S, fix: S }, required: ['issue', 'evidence', 'fix'] } },
+          common: S, p1: S, p2: S, p3: S,
+          changeNotes: { type: 'ARRAY', items: S }
+        },
+        required: ['dataLevel', 'summary', 'findings', 'common', 'p1', 'p2', 'p3', 'changeNotes']
+      };
+    }
+
+    async function runImprove() {
+      if (!appState.apiKey) { showToast('先にGemini APIキーを設定してください', 'warn'); openModal('settingsModal'); return; }
+      if (appState.busy) { showToast('ほかの分析中です。終わってからもう一度押してください', 'warn'); return; }
+      const d = summarizeForImprove();
+      if (d.histCount + d.refCount === 0) { showToast('まだ記録がありません', 'warn'); return; }
+      const btn = document.getElementById('improveRunBtn');
+      const label = btn.textContent;
+      btn.disabled = true; appState.busy = true; btn.textContent = '分析中...（30秒〜1分ほど）';
+      const pr = appState.prompts;
+      try {
+        const prompt = `あなたはボートレース三連単予想のプロンプトを改善するアドバイザーです。出力はすべて日本語、指定したJSON形式のみで返してください。
+下の「現在のプロンプト」と「結果データ」をもとに、外れ方の傾向を見つけ、プロンプトの修正案を作ってください。
+
+【守ること】
+・同じ傾向が3レース以上で見られるものだけを根拠にする。1〜2件の外れに合わせて直さない。データが少ないときは無理に変えず、ほぼそのまま返す。
+・修正は最小限にする。既存のルールと矛盾するルールを足さず、その行を書き換える。全体の長さは今の1.3倍以内。
+・「provisionalSummary」「bets」「S/A/B/C」など英語の項目名・記号・{点数} の表記はそのまま残す。
+・アプリ側で固定で指示している内容（貼り付けテキストの読み方、進入と枠の区別、穴狙い1〜6点を別枠で出すこと、最大点数）はプロンプトに書かない。
+・common／p1／p2／p3 には修正後の全文を入れる（変えない部分も含めて全文）。変更しない欄は現在の文をそのまま入れる。
+・findings には「何が問題か」「根拠になった結果（件数や例）」「どう直したか」を入れる。changeNotes には変更点を短く箇条書きで。
+・回収率の改善を最優先にする。的中率だけを上げるために点数を増やしすぎない。
+
+【現在のプロンプト（最大${appState.maxPoints}点）】
+＜共通ルール＞
+${pr.common}
+＜フェーズ1＞
+${pr.p1}
+＜フェーズ2＞
+${pr.p2}
+＜フェーズ3＞
+${pr.p3}
+
+【集計】
+${d.stats}
+
+【予想したレース（新しい60件まで）】
+${d.lines.join('\n') || '（なし）'}
+
+【予想していない参考レース（新しい100件まで）】
+${d.refLines.join('\n') || '（なし）'}`;
+        improveDraft = await geminiJson(prompt, [], improveSchema());
+        renderImproveResult();
+        showToast('修正案ができました。確認して反映してください', 'success');
+      } catch (e) {
+        console.error(e);
+        showToast(`エラー: ${e.message}`, 'error');
+      } finally {
+        btn.disabled = false; appState.busy = false; btn.textContent = label;
+      }
+    }
+
+    const IMPROVE_SECTIONS = [['common', '共通ルール'], ['p1', 'フェーズ1：展示前'], ['p2', 'フェーズ2：展示後'], ['p3', 'フェーズ3：結果検証']];
+
+    function renderImproveResult() {
+      const r = improveDraft;
+      if (!r) return;
+      const norm = (t) => String(t || '').replace(/\s+/g, '');
+      const levelColor = r.dataLevel === '十分' ? 'text-emerald-300' : (r.dataLevel === 'やや不足' ? 'text-amber-300' : 'text-rose-300');
+      document.getElementById('improveResult').innerHTML = `
+        <div class="rounded-xl bg-navy-950/90 border border-amber-500/30 p-3 space-y-1.5">
+          <div class="flex items-center justify-between"><span class="font-extrabold text-amber-300">分析結果</span><span class="font-bold ${levelColor}">データ量：${escapeHtml(r.dataLevel)}</span></div>
+          <p class="text-slate-200 leading-relaxed">${escapeHtml(r.summary)}</p>
+        </div>
+        ${(r.findings || []).length ? `<div class="space-y-1.5">${r.findings.map(f => `
+          <div class="rounded-xl bg-navy-950/70 border border-slate-800 p-2.5 space-y-0.5">
+            <div class="font-bold text-white">● ${escapeHtml(f.issue)}</div>
+            <div class="text-slate-400 text-[11px]">根拠：${escapeHtml(f.evidence)}</div>
+            <div class="text-sky-200 text-[11px]">修正：${escapeHtml(f.fix)}</div>
+          </div>`).join('')}</div>` : ''}
+        ${(r.changeNotes || []).length ? `<ul class="list-disc list-inside text-slate-300 space-y-0.5">${r.changeNotes.map(n => `<li>${escapeHtml(n)}</li>`).join('')}</ul>` : ''}
+        ${IMPROVE_SECTIONS.map(([k, name]) => {
+          const changed = norm(r[k]) && norm(r[k]) !== norm(appState.prompts[k]);
+          return `
+          <div class="rounded-xl border ${changed ? 'border-amber-500/50' : 'border-slate-800'} bg-navy-950/60 p-2.5 space-y-1.5">
+            <label class="flex items-center gap-2 font-bold ${changed ? 'text-amber-200' : 'text-slate-400'}">
+              <input type="checkbox" id="imp-chk-${k}" ${changed ? 'checked' : 'disabled'} class="w-4 h-4 accent-amber-500">
+              ${name}　<span class="text-[10px] px-1.5 py-0.5 rounded ${changed ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-800 text-slate-400'}">${changed ? '変更あり' : '変更なし'}</span>
+            </label>
+            ${changed ? `
+            <details><summary class="text-[11px] text-slate-400 cursor-pointer">今のプロンプトを見る</summary>
+              <pre class="mt-1 whitespace-pre-wrap text-[11px] text-slate-400 bg-navy-900 rounded-lg p-2">${escapeHtml(appState.prompts[k])}</pre></details>
+            <div class="text-[10px] text-slate-400">修正案（ここで直してから反映もできます）</div>
+            <textarea id="imp-txt-${k}" rows="8" class="w-full rounded-lg bg-navy-900 border border-slate-700 text-slate-100 text-base sm:text-xs p-2 leading-relaxed">${escapeHtml(r[k])}</textarea>` : ''}
+          </div>`;
+        }).join('')}
+        <button onclick="applyPromptImprove()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold">✅ チェックした部分を反映する</button>
+        <p class="text-[10px] text-slate-500 text-center">反映前の状態は保存されるので、「前回の反映を元に戻す」でいつでも戻せます</p>`;
+    }
+
+    function applyPromptImprove() {
+      if (!improveDraft) return;
+      const picked = IMPROVE_SECTIONS.filter(([k]) => { const c = document.getElementById(`imp-chk-${k}`); return c && c.checked && !c.disabled; });
+      if (!picked.length) { showToast('反映する欄にチェックを入れてください', 'warn'); return; }
+      const before = { ...appState.prompts };
+      picked.forEach(([k]) => {
+        const t = document.getElementById(`imp-txt-${k}`);
+        if (t && t.value.trim()) appState.prompts[k] = t.value;
+      });
+      try {
+        localStorage.setItem('br_prompts_prev', JSON.stringify({ at: Date.now(), prompts: before }));
+        localStorage.setItem('br_prompts', JSON.stringify(appState.prompts));
+      } catch (e) { showToast('この端末に保存できませんでした', 'error'); return; }
+      improveDraft = null;
+      document.getElementById('improveResult').innerHTML = `<p class="text-center text-emerald-300 font-bold py-3">反映しました（${picked.map(p => p[1]).join('・')}）</p>`;
+      document.getElementById('improveUndoBtn').classList.remove('hidden');
+      showToast('プロンプトを更新しました', 'success');
+    }
+
+    function undoPromptImprove() {
+      let prev = null; try { prev = JSON.parse(localStorage.getItem('br_prompts_prev') || 'null'); } catch (e) {}
+      if (!prev || !prev.prompts) { showToast('戻せるデータがありません', 'warn'); return; }
+      const btn = document.getElementById('improveUndoBtn');
+      if (btn.dataset.confirm !== '1') {
+        btn.dataset.confirm = '1'; btn.textContent = 'もう一度押すと元に戻します';
+        setTimeout(() => { btn.dataset.confirm = ''; btn.textContent = '↩ 前回の反映を元に戻す'; }, 3000);
+        return;
+      }
+      btn.dataset.confirm = '';
+      appState.prompts = { ...DEFAULT_PROMPTS, ...prev.prompts };
+      try {
+        localStorage.setItem('br_prompts', JSON.stringify(appState.prompts));
+        localStorage.removeItem('br_prompts_prev');
+      } catch (e) {}
+      btn.classList.add('hidden'); btn.textContent = '↩ 前回の反映を元に戻す';
+      showToast('反映前のプロンプトに戻しました', 'success');
     }
 
     // =========================================================================
