@@ -608,13 +608,13 @@
         </div>
         <div>
           <div class="flex items-center justify-between mb-1">
-            <span class="font-bold text-slate-300">画像（任意・最大4枚）<span id="refImgCount" class="font-mono text-indigo-300 ml-1">0/4</span></span>
+            <span class="font-bold text-slate-300">画像（テキストだけなら不要・最大4枚）<span id="refImgCount" class="font-mono text-indigo-300 ml-1">0/4</span></span>
             <button type="button" onclick="document.getElementById('refFileInput').click()" class="px-2.5 py-1 rounded-lg bg-navy-800 border border-slate-600 text-slate-200 text-[11px] font-bold">画像を選ぶ</button>
             <input type="file" id="refFileInput" accept="image/*" multiple class="hidden" onchange="addRefImages(event)">
           </div>
           <div id="refThumbs" class="grid grid-cols-4 gap-1.5 empty:hidden"></div>
         </div>
-        <button id="refSaveBtn" onclick="saveRefRaces()" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-extrabold">AIで読み取って記録する</button>
+        <button id="refSaveBtn" onclick="saveRefRaces()" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.99] text-white font-extrabold">テキスト・画像をAIで読み取って記録</button>
         <div class="flex items-center justify-between pt-1">
           <h4 class="font-extrabold text-slate-200">記録した参考レース</h4>
           <span class="text-[11px] text-slate-400" id="refListCount"></span>
@@ -1329,7 +1329,8 @@
           postHitStatus: S, preHitStatus: S, skipValidity: S,
           tags: { type: 'ARRAY', items: S },
           scenarioReview: S, narrowingReview: S,
-          nextActionChecklist: { type: 'ARRAY', items: S }
+          nextActionChecklist: { type: 'ARRAY', items: S },
+          exTop: S, exTopFinish: S, stTop: S, stTopFinish: S
         },
         required: ['raceHeader', 'resultCombo', 'winningTechnique', 'payout', 'postHitStatus',
           'preHitStatus', 'skipValidity', 'tags', 'scenarioReview', 'narrowingReview', 'nextActionChecklist']
@@ -1397,6 +1398,10 @@ ${fill(pr.p2)}
 フェーズ1のロック内容：${appState.lockedPhase1Summary || '（記録なし）'}
 フェーズ2の最終買い目：${appState.reports[2] ? (appState.reports[2].bets || []).map(b => b.combo).join(', ') + '｜穴目:' + ((appState.reports[2].anaBets || []).map(b => b.combo).join(', ') || 'なし') + '｜勝負度:' + appState.reports[2].finalVerdict : '（記録なし）'}
 実際に購入した目：${(appState.simStakes || []).map(x => x.combo).join(', ') || '（なし・見送り）'}
+
+【展示とSTの記録（毎回出す）】
+・exTop：展示タイムが一番速かった艇の枠番、exTopFinish：その艇の着順。stTop：本番STが一番速かった艇の枠番、stTopFinish：その艇の着順。
+・結果画面に無ければ、フェーズ2で入力された展示情報から判断する。どちらにも無ければ「情報なし」。
 
 ${fill(pr.p3)}`;
     }
@@ -1743,7 +1748,9 @@ ${fill(pr.p3)}`;
           tags: (res.tags || []).slice(0, 6),
           scenarioReview: String(res.scenarioReview || '').slice(0, 400),
           narrowingReview: String(res.narrowingReview || '').slice(0, 400),
-          checklist: (res.nextActionChecklist || []).slice(0, 5)
+          checklist: (res.nextActionChecklist || []).slice(0, 5),
+          exTop: oneDigit(res.exTop), exTopFinish: oneDigit(res.exTopFinish),
+          stTop: oneDigit(res.stTop), stTopFinish: oneDigit(res.stTopFinish)
         }
       };
       const list = loadHistory().filter(r => r.id !== rec.id);
@@ -2009,6 +2016,9 @@ ${fill(pr.p3)}`;
         </div>`).join('');
     }
 
+    // 「4」「4号艇」「4着」→「4」、読めなければ空
+    const oneDigit = (v) => (String(v || '').match(/[1-6]/) || [''])[0];
+
     function refSchema() {
       const S = { type: 'STRING' };
       return {
@@ -2022,9 +2032,10 @@ ${fill(pr.p3)}`;
                 raceHeader: S, venue: S, raceNum: S, entry: S,
                 resultCombo: S, winningTechnique: S, payout: S,
                 popularity: S, preRaceNote: S, summary: S,
+                exTop: S, exTopFinish: S, stTop: S, stTopFinish: S,
                 tags: { type: 'ARRAY', items: S }
               },
-              required: ['raceHeader', 'venue', 'raceNum', 'resultCombo', 'winningTechnique', 'payout', 'summary', 'tags']
+              required: ['raceHeader', 'venue', 'raceNum', 'resultCombo', 'winningTechnique', 'payout', 'summary', 'exTop', 'exTopFinish', 'stTop', 'stTopFinish', 'tags']
             }
           }
         },
@@ -2052,6 +2063,8 @@ ${fill(pr.p3)}`;
 ・entry：進入隊形が分かれば「123/456」の形、分からなければ「情報なし」。popularity：3連単の人気が分かれば「5番人気」の形、分からなければ「情報なし」。
 ・preRaceNote：出走表の情報があれば、1号艇の級別・勝率やモーター、F持ちなど展開に関係する点を短く。無ければ「情報なし」。
 ・summary：どんな展開で決まったかを1〜2文で。
+・exTop：展示タイムが一番速かった艇の枠番（数字1文字。同タイムなら内側の艇）。exTopFinish：その艇の着順（数字1文字。転覆・失格などは「圏外」）。展示タイムが無ければ両方「情報なし」。
+・stTop：本番のSTが一番速かった艇の枠番。stTopFinish：その艇の着順。STが無ければ両方「情報なし」。
 ・tags：「#イン逃げ」「#まくり」「#万舟」「#1号艇飛び」など振り返り用の短いタグを2〜4個。
 ・読み取れない値は推測で埋めず「情報なし」と書く。結果が確定していないレースは入れない。
 
@@ -2078,7 +2091,9 @@ ${text || '（なし）'}`;
             technique: r.winningTechnique || '',
             payoutPer100: parseInt(String(r.payout || '').replace(/[^\d]/g, ''), 10) || 0,
             popularity: r.popularity || '', preRaceNote: String(r.preRaceNote || '').slice(0, 200),
-            summary: String(r.summary || '').slice(0, 200), tags: (r.tags || []).slice(0, 4)
+            summary: String(r.summary || '').slice(0, 200), tags: (r.tags || []).slice(0, 4),
+            exTop: oneDigit(r.exTop), exTopFinish: oneDigit(r.exTopFinish),
+            stTop: oneDigit(r.stTop), stTopFinish: oneDigit(r.stTopFinish)
           };
           if (idx >= 0) list[idx] = { ...rec, id: list[idx].id }; else { list.push(rec); added++; }
         });
@@ -2104,7 +2119,7 @@ ${text || '（なし）'}`;
       el.innerHTML = list.slice().reverse().slice(0, 50).map(r => `
         <div class="rounded-lg bg-navy-950/80 border border-slate-800 p-2 flex items-center justify-between gap-2">
           <div class="min-w-0">
-            <div class="text-[10px] text-slate-400">${escapeHtml(r.date)}${r.condition ? '｜' + escapeHtml(r.condition) : ''}｜${escapeHtml(r.technique)}</div>
+            <div class="text-[10px] text-slate-400">${escapeHtml(r.date)}${r.condition ? '｜' + escapeHtml(r.condition) : ''}｜${escapeHtml(r.technique)}${r.exTop ? `｜展示1位 ${r.exTop}→${r.exTopFinish || '?'}着` : ''}</div>
             <div class="font-bold text-white truncate">${escapeHtml(r.venue)} ${escapeHtml(r.raceNum)}　${formatComboBadges(r.result)}　<span class="font-mono text-amber-300">${r.payoutPer100 ? yen(r.payoutPer100) : ''}</span></div>
           </div>
           <button onclick="deleteRef('${r.id}')" class="shrink-0 px-2 py-1 rounded-md bg-rose-950 text-rose-300 text-[10px] font-bold border border-rose-500/30">削除</button>
@@ -2148,6 +2163,7 @@ ${text || '（なし）'}`;
           `購入:${r.stake}円`, `結果:${r.result}(${v.technique || ''})`, `払戻:${r.payoutPer100}円/100円`,
           r.stake > 0 ? (r.hit ? '的中' : '不的中') : '見送り',
           v.preHit ? `展示前:${v.preHit}` : '', (v.tags || []).join(''),
+          v.exTop ? `展示1位:${v.exTop}号艇→${v.exTopFinish || '?'}着` : '', v.stTop ? `ST最速:${v.stTop}号艇→${v.stTopFinish || '?'}着` : '',
           v.scenarioReview ? `展開評:${v.scenarioReview}` : '', v.narrowingReview ? `絞り評:${v.narrowingReview}` : '',
           v.checklist && v.checklist.length ? `改善:${v.checklist.join('・')}` : ''
         ].filter(Boolean).join('｜');
@@ -2156,9 +2172,27 @@ ${text || '（なし）'}`;
       const refLines = refs.slice(-100).map(r => [
         r.date, `${r.venue} ${r.raceNum}`, r.condition ? `条件:${r.condition}` : '', r.entry && r.entry !== '情報なし' ? `進入:${r.entry}` : '',
         `結果:${r.result}(${r.technique})`, `払戻:${r.payoutPer100}円`, r.popularity && r.popularity !== '情報なし' ? r.popularity : '',
-        r.preRaceNote && r.preRaceNote !== '情報なし' ? `事前:${r.preRaceNote}` : '', r.summary, (r.tags || []).join('')
+        r.preRaceNote && r.preRaceNote !== '情報なし' ? `事前:${r.preRaceNote}` : '',
+        r.exTop ? `展示1位:${r.exTop}号艇→${r.exTopFinish || '?'}着` : '', r.stTop ? `ST最速:${r.stTop}号艇→${r.stTopFinish || '?'}着` : '',
+        r.summary, (r.tags || []).join('')
       ].filter(Boolean).join('｜'));
       const refIn = refs.filter(r => r.result.startsWith('1-')).length;
+      // 展示タイム1位・ST最速の艇が何着だったか（予想したレース＋参考レース）
+      const exRows = [
+        ...hist.map(r => r.review || {}).map(v => ({ ex: v.exTop, exF: v.exTopFinish, st: v.stTop, stF: v.stTopFinish })),
+        ...refs.map(r => ({ ex: r.exTop, exF: r.exTopFinish, st: r.stTop, stF: r.stTopFinish }))
+      ];
+      const rankStat = (rows, key, fKey, label) => {
+        const ok = rows.filter(x => x[key] && x[fKey]);
+        if (!ok.length) return '';
+        const c1 = ok.filter(x => x[fKey] === '1').length, c3 = ok.filter(x => ['1', '2', '3'].includes(x[fKey])).length;
+        const byBoat = {};
+        ok.forEach(x => { const b = byBoat[x[key]] = byBoat[x[key]] || { n: 0, w: 0, t3: 0 }; b.n++; if (x[fKey] === '1') b.w++; if (['1', '2', '3'].includes(x[fKey])) b.t3++; });
+        const detail = Object.keys(byBoat).sort().map(k => `${k}号艇${byBoat[k].n}件(1着${byBoat[k].w}・3着内${byBoat[k].t3})`).join(' ');
+        return `${label}：${ok.length}件中 1着${c1}件（${Math.round(c1 / ok.length * 100)}%）・3着以内${c3}件（${Math.round(c3 / ok.length * 100)}%）／枠別 ${detail}`;
+      };
+      const exStat = rankStat(exRows, 'ex', 'exF', '展示タイム1位の艇');
+      const stStat = rankStat(exRows, 'st', 'stF', '本番ST最速の艇');
       return {
         histCount: hist.length, boughtCount: bought.length, refCount: refs.length,
         stats: [
@@ -2166,7 +2200,8 @@ ${text || '（なし）'}`;
           `勝負度別：${groupBy(bought, r => (r.verdict.match(/^[SABC]/) || ['他'])[0])}`,
           `開催場別：${groupBy(bought, recVenue)}`,
           `条件別：${groupBy(bought, r => r.review && r.review.condition)}`,
-          refs.length ? `参考レース：${refs.length}件中 1号艇1着 ${refIn}件（${Math.round(refIn / refs.length * 100)}%）` : ''
+          refs.length ? `参考レース：${refs.length}件中 1号艇1着 ${refIn}件（${Math.round(refIn / refs.length * 100)}%）` : '',
+          exStat, stStat
         ].filter(Boolean).join('\n'),
         lines, refLines
       };
