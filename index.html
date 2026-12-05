@@ -556,6 +556,25 @@
           <button onclick="copyHistoryTsv()" class="px-2.5 py-1 rounded-lg bg-navy-800 text-sky-300 text-[11px] font-bold border border-sky-500/30">Excel用にコピー</button>
         </div>
         <div id="statsList" class="space-y-2"></div>
+        <details class="rounded-xl bg-navy-950/90 border border-emerald-500/30 p-3" id="backupBox">
+          <summary class="font-extrabold text-emerald-300 cursor-pointer">💾 データのバックアップ・復元</summary>
+          <div class="mt-2 space-y-2">
+            <p class="text-[11px] text-slate-400 leading-relaxed">履歴・参考レース・進行中レース・プロンプトをまとめて保存します（APIキーと画像は含みません）。ホーム画面のアイコンを消すとデータも消えるので、時々保存しておくと安心です。</p>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="downloadBackup()" class="py-2.5 rounded-xl bg-emerald-600 text-white font-extrabold">📁 ファイルに保存</button>
+              <button onclick="copyBackup()" class="py-2.5 rounded-xl bg-navy-800 border border-emerald-500/40 text-emerald-200 font-bold">📋 文字でコピー</button>
+            </div>
+            <div class="text-[11px] font-bold text-slate-300 pt-1">復元する</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="document.getElementById('backupFileInput').click()" class="py-2.5 rounded-xl bg-navy-800 border border-slate-600 text-slate-200 font-bold">📁 ファイルを選ぶ</button>
+              <button onclick="restoreFromText()" class="py-2.5 rounded-xl bg-navy-800 border border-slate-600 text-slate-200 font-bold">📋 貼り付けた文字から</button>
+            </div>
+            <input type="file" id="backupFileInput" accept=".json,application/json,text/plain" class="hidden" onchange="restoreFromFile(event)">
+            <textarea id="backupText" rows="3" placeholder="「文字でコピー」した内容をここに貼り付けてから「貼り付けた文字から」を押す" class="w-full rounded-xl bg-navy-900 border border-slate-700 text-slate-100 text-base sm:text-xs p-2"></textarea>
+            <p class="text-[10px] text-slate-500">復元は「足し合わせ」です。今のデータは消さずに、バックアップにしかない記録を追加します（プロンプトはバックアップの内容に置き換わります）。</p>
+            <p id="lastBackupInfo" class="text-[10px] text-slate-400"></p>
+          </div>
+        </details>
       </div>
     </div>
   </div>
@@ -1762,6 +1781,7 @@ ${fill(pr.p3)}`;
     function renderStats() {
       const range = appState.statsRange || 'all';
       document.getElementById('refCountLabel').textContent = loadRefs().length;
+      renderBackupInfo();
       ['today', 'month', 'all'].forEach(r => {
         document.getElementById(`range-${r}`).className = `py-2 rounded-lg text-xs font-bold ${r === range ? 'bg-emerald-600 text-white' : 'text-slate-400'}`;
       });
@@ -2304,6 +2324,108 @@ ${d.refLines.join('\n') || '（なし）'}`;
       } catch (e) {}
       btn.classList.add('hidden'); btn.textContent = '↩ 前回の反映を元に戻す';
       showToast('反映前のプロンプトに戻しました', 'success');
+    }
+
+
+    // =========================================================================
+    // 5-5. データのバックアップ・復元
+    // =========================================================================
+    function buildBackup() {
+      const races = {};
+      Object.values(appState.races || {}).forEach(r => { races[r.id] = r; });
+      return {
+        app: 'boatrace-pro-analyst', version: 1, savedAt: new Date().toISOString(),
+        history: loadHistory(), refs: loadRefs(), races,
+        prompts: appState.prompts, maxPoints: appState.maxPoints,
+        model: appState.model, speed: appState.speed
+      };
+    }
+
+    function markBackupDone() {
+      try { localStorage.setItem('br_last_backup', new Date().toISOString()); } catch (e) {}
+      renderBackupInfo();
+    }
+
+    function renderBackupInfo() {
+      const el = document.getElementById('lastBackupInfo');
+      if (!el) return;
+      const t = localStorage.getItem('br_last_backup');
+      el.textContent = t ? `前回のバックアップ：${new Date(t).toLocaleString('ja-JP')}` : 'まだバックアップしていません';
+    }
+
+    function downloadBackup() {
+      try {
+        saveCurrentRace();
+        const blob = new Blob([JSON.stringify(buildBackup())], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `boatrace_backup_${localDate()}.json`;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        markBackupDone();
+        showToast('バックアップを保存しました（「ファイル」アプリに入ります）', 'success');
+      } catch (e) {
+        showToast('ファイルに保存できませんでした。「文字でコピー」を使ってください', 'error');
+      }
+    }
+
+    async function copyBackup() {
+      saveCurrentRace();
+      await copyText(JSON.stringify(buildBackup()), 'バックアップをコピーしました（メモ帳などに貼って保存してください）');
+      markBackupDone();
+    }
+
+    function applyBackup(text) {
+      let d;
+      try { d = JSON.parse(String(text || '').trim()); } catch (e) { showToast('形式が違います。バックアップした内容をそのまま使ってください', 'error'); return; }
+      if (!d || d.app !== 'boatrace-pro-analyst') { showToast('このアプリのバックアップではありません', 'error'); return; }
+      // 履歴：IDが同じものは今のデータを優先し、無いものだけ追加
+      const hist = loadHistory();
+      const hIds = new Set(hist.map(r => r.id));
+      const addH = (d.history || []).filter(r => r && r.id && !hIds.has(r.id));
+      saveHistory([...hist, ...addH].sort((a, b) => String(a.date).localeCompare(String(b.date))));
+      // 参考レース
+      const refs = loadRefs();
+      const fIds = new Set(refs.map(r => r.id));
+      const addF = (d.refs || []).filter(r => r && r.id && !fIds.has(r.id));
+      saveRefs([...refs, ...addF]);
+      // 進行中レース
+      let addR = 0;
+      Object.values(d.races || {}).forEach(r => { if (r && r.id && !appState.races[r.id]) { appState.races[r.id] = r; addR++; } });
+      persistRaces(); renderRaceSwitcher();
+      // プロンプト・点数・モデル設定
+      if (d.prompts && typeof d.prompts === 'object') {
+        appState.prompts = { ...DEFAULT_PROMPTS, ...d.prompts };
+        try { localStorage.setItem('br_prompts', JSON.stringify(appState.prompts)); } catch (e) {}
+      }
+      if (d.maxPoints >= 1 && d.maxPoints <= 20) {
+        appState.maxPoints = d.maxPoints;
+        try { localStorage.setItem('br_max_points', String(d.maxPoints)); } catch (e) {}
+        updateMaxPointsLabels();
+      }
+      if (d.speed) { appState.speed = d.speed; try { localStorage.setItem('br_speed', d.speed); } catch (e) {} }
+      if (d.model) { appState.model = d.model; try { localStorage.setItem('br_gemini_model', d.model); } catch (e) {} }
+      updateSettingsUI();
+      renderStats();
+      document.getElementById('backupText').value = '';
+      showToast(`復元しました（履歴${addH.length}件・参考レース${addF.length}件・進行中レース${addR}件を追加）`, 'success');
+    }
+
+    function restoreFromText() {
+      const t = document.getElementById('backupText').value;
+      if (!t.trim()) { showToast('先に貼り付け欄へバックアップの文字を貼ってください', 'warn'); return; }
+      applyBackup(t);
+    }
+
+    function restoreFromFile(event) {
+      const f = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = () => applyBackup(reader.result);
+      reader.onerror = () => showToast('ファイルを読み込めませんでした', 'error');
+      reader.readAsText(f);
     }
 
     // =========================================================================
