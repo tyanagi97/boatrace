@@ -1343,6 +1343,92 @@
       };
     }
 
+    // 開催場ごとの実績（記録した参考レース＋予想したレースの結果）を数字にまとめる
+    function collectResultRows() {
+      const rows = [];
+      const seen = new Set();
+      loadRefs().forEach(r => {
+        if (!r.result || r.result.length !== 5) return;
+        const k = `${r.date}|${r.venue}|${r.raceNum}`;
+        if (r.venue !== '不明' && r.raceNum && seen.has(k)) return;
+        seen.add(k);
+        rows.push({ date: r.date, venue: r.venue, result: r.result, tech: r.technique || '', pay: r.payoutPer100 || 0, ex: r.exTop, exF: r.exTopFinish });
+      });
+      loadHistory().forEach(r => {
+        if (!r.result || r.result.length !== 5) return;
+        const v = recVenue(r), rn = recRaceNum(r);
+        const k = `${r.date}|${v}|${rn}`;
+        if (v !== '不明' && rn && seen.has(k)) return;
+        seen.add(k);
+        const rv = r.review || {};
+        rows.push({ date: r.date, venue: v, result: r.result, tech: rv.technique || '', pay: r.payoutPer100 || 0, ex: rv.exTop, exF: rv.exTopFinish });
+      });
+      return rows;
+    }
+
+    function venueStatLine(arr) {
+      const n = arr.length;
+      const pc = (a) => n ? Math.round(a / n * 100) : 0;
+      const pos = (i) => [1, 2, 3, 4, 5, 6].map(b => pc(arr.filter(r => r.result.split('-')[i] === String(b)).length));
+      const t3 = [1, 2, 3, 4, 5, 6].map(b => pc(arr.filter(r => r.result.split('-').includes(String(b))).length));
+      const techs = {};
+      arr.forEach(r => { const t = (r.tech || '').replace(/\s/g, ''); if (t && t !== '情報なし') techs[t] = (techs[t] || 0) + 1; });
+      const tn = Object.values(techs).reduce((a, b) => a + b, 0);
+      const pays = arr.map(r => r.pay).filter(x => x > 0).sort((a, b) => a - b);
+      const exOk = arr.filter(r => r.ex && r.exF);
+      return {
+        n,
+        win: pos(0), second: pos(1), top3: t3,
+        tech: Object.entries(techs).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}${Math.round(v / tn * 100)}%`).join(' '),
+        med: pays.length ? pays[Math.floor(pays.length / 2)] : 0,
+        man: pays.length ? Math.round(pays.filter(x => x >= 10000).length / pays.length * 100) : 0,
+        ex: exOk.length ? `${exOk.length}件中 1着${Math.round(exOk.filter(r => r.exF === '1').length / exOk.length * 100)}%・3着内${Math.round(exOk.filter(r => ['1', '2', '3'].includes(r.exF)).length / exOk.length * 100)}%` : ''
+      };
+    }
+
+    function venueDataText(venue) {
+      const rows = collectResultRows();
+      if (!rows.length) return '（記録データなし。一般的な場の特徴で判断する）';
+      const dates = rows.map(r => r.date).sort();
+      const all = venueStatLine(rows);
+      const fmt = (a) => a.map((x, i) => `${i + 1}号艇${x}%`).join(' ');
+      const lines = [`期間：${dates[0]}〜${dates[dates.length - 1]}（全場${all.n}レース）`, `全場平均の1着率：${fmt(all.win)}`];
+      if (venue && venue !== '不明') {
+        const v = venueStatLine(rows.filter(r => r.venue === venue));
+        if (v.n) {
+          lines.push(
+            `【${venue}】${v.n}レース${v.n < 30 ? '（件数が少ないので参考程度）' : ''}`,
+            `・1着率：${fmt(v.win)}`,
+            `・2着率：${fmt(v.second)}`,
+            `・3着以内率：${fmt(v.top3)}`,
+            v.tech ? `・決まり手：${v.tech}` : '',
+            `・3連単払戻：中央値${v.med.toLocaleString()}円・万舟${v.man}%（全場は中央値${all.med.toLocaleString()}円・万舟${all.man}%）`,
+            v.ex ? `・展示タイム1位の艇：${v.ex}` : ''
+          );
+        } else {
+          lines.push(`【${venue}】記録なし（一般的な場の特徴で判断する）`);
+        }
+      } else {
+        // 場が分からないときは全場の一覧（1号艇1着率・万舟率）を渡す
+        const g = {};
+        rows.forEach(r => { (g[r.venue] = g[r.venue] || []).push(r); });
+        lines.push('場別（1号艇1着率・万舟率）：' + VENUES.filter(x => g[x]).map(x => { const v = venueStatLine(g[x]); return `${x}${v.win[0]}%/${v.man}%(${v.n})`; }).join(' '));
+      }
+      return lines.filter(Boolean).join('\n');
+    }
+
+    // プロンプトに使う開催場：選択欄 → 展示前レポートのレース名 → 貼り付けテキストの順で判定
+    function promptVenue(phase) {
+      const sel = document.getElementById('stadiumSelect').value;
+      if (sel) return sel;
+      const byLen = VENUES.slice().sort((a, b) => b.length - a.length);
+      const h = (appState.reports[1] && appState.reports[1].raceHeader) || '';
+      const fromHeader = byLen.find(v => h.includes(v));
+      if (fromHeader) return fromHeader;
+      const memo = Object.values(appState.memos || {}).join(' ').slice(0, 3000);
+      return byLen.find(v => memo.includes(v)) || '';
+    }
+
     function buildPrompt(phase) {
       const stadium = document.getElementById('stadiumSelect').value || '画像から判定';
       const raceNum = document.getElementById('raceNumSelect').value || '画像から判定';
@@ -1374,6 +1460,14 @@ ${memo}
 
 【内蔵調査DB（2026年11月末〜12月基準）】
 ${JSON.stringify(REFERENCE_DATA)}
+
+【開催場の実績データ（ユーザーが記録した結果から自動集計）】
+${venueDataText(promptVenue(phase))}
+
+【開催場の特性（必ず考える）】
+・その場のイン（1号艇）の強さ、決まり手の傾向（差し・まくり・まくり差しのどれが決まりやすいか）、荒れやすさ（万舟率）を、各艇の評価とシナリオの確率に反映する。
+・上の実績データがあればその数字を優先し、全場平均との差を見て1号艇の1着率や2・3着候補を調整する。件数が少ない（30件未満）ときは、一般的に知られている場の特徴と合わせて判断する。
+・フェーズ1ではvenueBiasMemoに、フェーズ2ではprePostShiftに、根拠にした場の数字を一言書く。
 
 【共通ルール】
 ${fill(pr.common)}
@@ -2891,7 +2985,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
       // 合成オッズ計算: 1 / Σ(1 / odds)
       const invSum = bets.reduce((acc, b) => acc + (1 / b.odds), 0);
       const synthOdds = invSum > 0 ? (1 / invSum) : 0;
-      document.getElementById('synthOddsBadge').innerHTML = `合成オッズ: <span class="font-bold ${synthOdds <= bets.length ? 'text-rose-400' : 'text-amber-300'}">${synthOdds.toFixed(2)}倍</span>`;
+      document.getElementById('synthOddsBadge').innerHTML = `合成オッズ: <span class="font-bold ${synthOdds < 1.5 ? 'text-rose-400' : 'text-amber-300'}">${synthOdds.toFixed(2)}倍</span>`;
 
       // 重み計算
       let weights = [];
@@ -2937,7 +3031,8 @@ ${d.refLines.join('\n') || '（なし）'}`;
       renderSimRows(all, stakeMap, actualTotalSpend);
 
       const warnEl = document.getElementById('torigamiWarning');
-      if (hasTorigami || synthOdds <= bets.length) {
+      // 実際に払戻が総投資を下回る目があるときだけ警告する
+      if (hasTorigami) {
         warnEl.classList.remove('hidden');
         document.getElementById('torigamiText').textContent = `トリガミ警告：総投資 ${actualTotalSpend.toLocaleString()}円 に対し、払戻が下回る目があります（合成オッズ ${synthOdds.toFixed(2)}倍）。点数削減または見送りを検討してください。`;
       } else {
@@ -3211,7 +3306,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.06-2';
+    const APP_VERSION = '2026.12.06-4';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
