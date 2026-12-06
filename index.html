@@ -1429,6 +1429,30 @@
     // =========================================================================
     // 5. AI分析（プロンプト・出力形式・実行）
     // =========================================================================
+    // 荒れ度（万舟になる見込み%）の表示。数値がない古い結果では何も出さない
+    function upsetNum(d) {
+      const v = d ? Number(d.upsetPct) : NaN;
+      return (d && d.upsetPct !== undefined && d.upsetPct !== null && d.upsetPct !== '' && isFinite(v)) ? Math.round(v) : null;
+    }
+
+    function upsetMeterHtml(data) {
+      const v = Number(data && data.upsetPct);
+      if (!isFinite(v) || data.upsetPct === undefined || data.upsetPct === null || data.upsetPct === '') return '';
+      const pct = Math.max(0, Math.min(100, Math.round(v)));
+      const lv = pct >= 50 ? ['大荒れ', 'bg-rose-500', 'text-rose-300']
+        : pct >= 30 ? ['荒れ気味', 'bg-amber-400', 'text-amber-300']
+        : pct >= 15 ? ['普通', 'bg-sky-400', 'text-sky-300']
+        : ['堅い', 'bg-emerald-400', 'text-emerald-300'];
+      return `<div class="rounded-lg bg-black/30 p-2 space-y-1">
+              <div class="flex items-center justify-between text-[11px] font-bold">
+                <span class="text-slate-300">🌊 荒れ度（万舟の見込み）</span>
+                <span class="${lv[2]}">${pct}%｜${lv[0]}</span>
+              </div>
+              <div class="h-2 rounded-full bg-slate-800 overflow-hidden"><div class="h-full ${lv[1]}" style="width:${pct}%"></div></div>
+              ${data.upsetReason ? `<p class="text-[11px] text-slate-400 leading-snug">${escapeHtml(data.upsetReason)}</p>` : ''}
+            </div>`;
+    }
+
     function getResponseSchema(phase) {
       const S = { type: 'STRING' };
       const N = { type: 'NUMBER' };
@@ -1460,7 +1484,8 @@
                 required: ['boatNum', 'racerName', 'overallGrade', 'winGrade', 'placeGrade', 'comment']
               }
             },
-            dbCheckMemo: S, venueBiasMemo: S, riskMemo: S, missingInfoMemo: S
+            dbCheckMemo: S, venueBiasMemo: S, riskMemo: S, missingInfoMemo: S,
+            upsetPct: { type: 'INTEGER' }, upsetReason: S
           },
           required: ['raceHeader', 'confidenceLevel', 'provisionalSummary', 'expectedEntry', 'keyPoint',
             'scenarios', 'boats', 'dbCheckMemo', 'venueBiasMemo', 'riskMemo', 'missingInfoMemo']
@@ -1495,7 +1520,8 @@
               }
             },
             dbCheckMemo: S, adoptedChanges: S, ignoredNoise: S, prePostShift: S,
-            finalScenarioDesc: S, roleAssignment: S, updatedProbSummary: S, cutBetsReason: S
+            finalScenarioDesc: S, roleAssignment: S, updatedProbSummary: S, cutBetsReason: S,
+            upsetPct: { type: 'INTEGER' }, upsetReason: S
           },
           required: ['raceHeader', 'finalVerdict', 'changeFromPre', 'verdictReason', 'formationPattern',
             'totalPoints', 'syntheticProb', 'syntheticOdds', 'bets', 'anaBets', 'dbCheckMemo', 'adoptedChanges',
@@ -1644,6 +1670,10 @@ ${venueDataText(promptVenue(phase))}
 ・その場のイン（1号艇）の強さ、決まり手の傾向（差し・まくり・まくり差しのどれが決まりやすいか）、荒れやすさ（万舟率）を、各艇の評価とシナリオの確率に反映する。
 ・上の実績データがあればその数字を優先し、全場平均との差を見て1号艇の1着率や2・3着候補を調整する。件数が少ない（30件未満）ときは、一般的に知られている場の特徴と合わせて判断する。
 ・フェーズ1ではvenueBiasMemoに、フェーズ2ではprePostShiftに、根拠にした場の数字を一言書く。
+
+【荒れ度（フェーズ1・2で必ず出す）】
+・upsetPct：このレースの3連単が万舟（100倍以上）になる見込みを0〜100の整数（%）で出す。場の万舟率・1号艇の信頼度・実力差・モーター差・展示（フェーズ2）から考える。
+・upsetReason：その数字にした理由を一文（例：「1号艇の当地成績が弱く、外にまくり型が2人」）。
 
 【共通ルール】
 ${fill(pr.common)}
@@ -2087,7 +2117,8 @@ ${fill(pr.p3)}`;
           narrowingReview: String(res.narrowingReview || '').slice(0, 400),
           checklist: (res.nextActionChecklist || []).slice(0, 5),
           exTop: oneDigit(res.exTop), exTopFinish: oneDigit(res.exTopFinish),
-          stTop: oneDigit(res.stTop), stTopFinish: oneDigit(res.stTopFinish)
+          stTop: oneDigit(res.stTop), stTopFinish: oneDigit(res.stTopFinish),
+          upset1: upsetNum(appState.reports[1]), upset2: upsetNum(p2)
         }
       };
       const list = loadHistory().filter(r => r.id !== rec.id);
@@ -2515,7 +2546,7 @@ ${text || '（なし）'}`;
         const v = r.review || {};
         return [
           r.date, `${recVenue(r)} ${recRaceNum(r)}`, v.condition ? `条件:${v.condition}` : '',
-          `勝負度:${r.verdict}`, v.formation ? `組み方:${v.formation}` : '',
+          `勝負度:${r.verdict}`, (v.upset2 ?? v.upset1) != null ? `荒れ度:${v.upset2 ?? v.upset1}%` : '', v.formation ? `組み方:${v.formation}` : '',
           `AI買い目:${(v.aiBets || r.bets.map(b => b.combo)).join(' ')}`, v.anaBets && v.anaBets.length ? `穴:${v.anaBets.join(' ')}` : '',
           `購入:${r.stake}円`, `結果:${r.result}(${v.technique || ''})`, `払戻:${r.payoutPer100}円/100円`,
           r.stake > 0 ? (r.hit ? '的中' : '不的中') : '見送り',
@@ -2913,6 +2944,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
               <span class="text-xs font-extrabold text-sky-300">📌 展示前サマリー（基準ロック）</span>
               <span class="text-xs font-extrabold ${confColor}">展開確度：【${escapeHtml(data.confidenceLevel)}】</span>
             </div>
+            ${upsetMeterHtml(data)}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1">
               <div class="bg-navy-900/90 p-2 rounded-lg border border-slate-800">
                 <span class="text-slate-400 block text-[10px]">暫定買い目（最大${effMax()}点）</span>
@@ -3026,6 +3058,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
               <span class="px-2 py-0.5 rounded bg-black/40 text-[11px] font-bold">展示前比：${escapeHtml(data.changeFromPre)}</span>
             </div>
             <p class="text-xs font-medium leading-relaxed">${escapeHtml(data.verdictReason)}</p>
+            ${upsetMeterHtml(data)}
             <div class="flex flex-wrap gap-2 pt-1 text-[11px] font-mono">
               <span class="px-2 py-1 rounded bg-black/30">構築：${escapeHtml(data.formationPattern)}（計${data.totalPoints}点）</span>
               <span class="px-2 py-1 rounded bg-black/30">合成的中率：<strong>${data.syntheticProb}%</strong></span>
@@ -3582,7 +3615,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.06-7';
+    const APP_VERSION = '2026.12.07-1';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
