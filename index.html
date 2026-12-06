@@ -471,6 +471,11 @@
           </select>
           <p class="text-[10px] text-slate-500 mt-1">遅いと感じたら「速い」に。予想が浅いと感じたら「標準」に戻してください。</p>
         </div>
+        <div class="rounded-xl bg-navy-950/90 border border-slate-800 p-2.5 space-y-1.5">
+          <div class="font-bold text-slate-300">🔍 前回の分析の内訳</div>
+          <div id="lastRunInfo" class="text-[11px] text-slate-400 leading-relaxed">まだ分析していません</div>
+          <button type="button" onclick="resetSpeedMemory()" class="w-full py-2 rounded-lg bg-navy-800 border border-slate-600 text-slate-200 font-bold">速さの設定をリセット（遅いときに押す）</button>
+        </div>
       </div>
       <div class="flex justify-end gap-2 pt-2">
         <button onclick="closeModal('settingsModal')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">キャンセル</button>
@@ -1157,7 +1162,7 @@
     function openModal(id) {
       const el = document.getElementById(id);
       if (!el) return;
-      if (id === 'settingsModal') updateSettingsUI();
+      if (id === 'settingsModal') { updateSettingsUI(); renderLastRunInfo(); }
       if (id === 'statsModal') renderStats();
       if (id === 'refRaceModal') openRefRaceModal();
       if (id === 'improveModal') openImproveModal();
@@ -1754,7 +1759,7 @@ ${fill(pr.p3)}`;
           appState.races[appState.currentRaceId] = { ...(appState.races[appState.currentRaceId] || {}), done: true };
         }
         saveCurrentRace();
-        showToast(`フェーズ${phase}の分析が完了しました（${Math.round((Date.now() - t0) / 1000)}秒）`, 'success');
+        showToast(`フェーズ${phase}の分析が完了しました（${Math.round((Date.now() - t0) / 1000)}秒・${lastCall.model || appState.model}）`, 'success');
 
       } catch (err) {
         console.error(err);
@@ -1772,6 +1777,9 @@ ${fill(pr.p3)}`;
     // 5-1. Gemini呼び出し（共通）：プロンプト・画像・出力形式を渡すとJSONで返す
     // =========================================================================
     async function geminiJson(promptText, imgs, legacySchema) {
+      const tStart = Date.now();
+      lastCall.model = ''; lastCall.retries = 0;
+      let formatTries = 0;
       const parts = [
         { text: promptText },
         ...(imgs || []).map(img => ({ inline_data: { mime_type: img.mimeType, data: img.base64 } }))
@@ -1814,6 +1822,7 @@ ${fill(pr.p3)}`;
             body: JSON.stringify(payload)
           });
           try { localStorage.setItem('br_ok_variant', v.name); } catch (e) {}
+          formatTries = vi + 1;
           break;
         } catch (e) {
           lastErr = e;
@@ -1834,7 +1843,53 @@ ${fill(pr.p3)}`;
       const rawText = (data?.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('');
       if (!rawText) throw new Error('AIからの応答が空でした。画像の鮮明度やAPIキーを確認してください。');
 
-      return parseJsonLoose(rawText);
+      const out = parseJsonLoose(rawText);
+      saveLastRunInfo({
+        at: Date.now(), sec: Math.round((Date.now() - tStart) / 1000),
+        model: lastCall.model || appState.model, main: appState.model,
+        think: useThink ? appState.speed : (appState.speed === 'medium' ? 'medium' : 'off'),
+        speed: appState.speed, chars: promptText.length, imgs: (imgs || []).length,
+        modelTries: lastCall.retries, formatTries,
+        usage: data && data.usageMetadata ? data.usageMetadata : null
+      });
+      return out;
+    }
+
+    function saveLastRunInfo(info) {
+      try { localStorage.setItem('br_last_run', JSON.stringify(info)); } catch (e) {}
+      renderLastRunInfo();
+    }
+
+    function renderLastRunInfo() {
+      const el = document.getElementById('lastRunInfo');
+      if (!el) return;
+      let r = null; try { r = JSON.parse(localStorage.getItem('br_last_run') || 'null'); } catch (e) {}
+      if (!r) { el.textContent = 'まだ分析していません'; return; }
+      const thinkLabel = { low: '速い（少なめ）', high: 'じっくり', medium: '標準（モデル任せ）', off: '指定なし（このモデルは未対応と記録中）' }[r.think] || r.think;
+      const u = r.usage || {};
+      const warn = [];
+      if (r.think === 'off' && r.speed === 'low') warn.push('⚠️ 「速い」を選んでいるのに指定が外れています。下のリセットを押してください。');
+      if (r.model !== r.main) warn.push(`⚠️ ${r.main} が混んでいて予備の ${r.model} に回りました。`);
+      if (r.modelTries > 1) warn.push(`⚠️ 混雑で${r.modelTries}回送り直しました。`);
+      if (r.formatTries > 1) warn.push(`⚠️ 送り方の形式を${r.formatTries}回試しました（次回からは1回で済みます）。`);
+      if (r.chars > 15000) warn.push('⚠️ 入力がかなり長めです。貼り付けテキストの「—」だけの行などを減らすと速くなります。');
+      el.innerHTML = `
+        ${new Date(r.at).toLocaleString('ja-JP')}｜<b class="text-slate-200">${r.sec}秒</b><br>
+        モデル：${escapeHtml(r.model)}｜考える量：${thinkLabel}<br>
+        入力：${r.chars.toLocaleString()}文字＋画像${r.imgs}枚${u.thoughtsTokenCount ? `｜AIの考えた量：${u.thoughtsTokenCount.toLocaleString()}` : ''}${u.candidatesTokenCount ? `｜出力：${u.candidatesTokenCount.toLocaleString()}` : ''}
+        ${warn.length ? `<div class="mt-1 text-amber-300">${warn.join('<br>')}</div>` : '<div class="mt-1 text-emerald-300">特に問題は見つかりません（遅い場合はGemini側の混雑の可能性）</div>'}`;
+    }
+
+    function resetSpeedMemory() {
+      try {
+        Object.keys(localStorage).filter(k => k.startsWith('br_nothink_')).forEach(k => localStorage.removeItem(k));
+        localStorage.removeItem('br_ok_variant');
+      } catch (e) {}
+      recentGoodModel = null;
+      appState.speed = 'low';
+      try { localStorage.setItem('br_speed', 'low'); } catch (e) {}
+      document.getElementById('speedSelect').value = 'low';
+      showToast('速さの設定をリセットしました（「速い」に戻しました）', 'success');
     }
 
     // 混雑・回数制限のときに順番に試す予備モデル（モデルごとに無料枠が別）
@@ -1867,6 +1922,8 @@ ${fill(pr.p3)}`;
 
     // 混雑時に最近うまくいったモデル（10分間は最初に試す）
     let recentGoodModel = null;
+    // 直近の呼び出し情報（遅いときの原因調べ用）
+    const lastCall = { model: '', retries: 0 };
 
     // 「考える量」の指定を外した送信内容を作る（予備モデルが未対応のとき用）
     function withoutThinking(options) {
@@ -1899,14 +1956,18 @@ ${fill(pr.p3)}`;
       const busy = (r) => r.status === 429 || r.status >= 500 || r.status === 0 || /no longer available|overloaded|UNAVAILABLE/i.test(r.msg);
 
       let first = null;
+      let attempts = 0;
       for (let round = 0; round < 2; round++) {
         // 混雑が続いているときは、直前にうまくいった予備モデルから試す
         const order = [];
         if (recentGoodModel && Date.now() - recentGoodModel.at < 10 * 60 * 1000) order.push(recentGoodModel.model);
         order.push(current, ...FALLBACK_MODELS);
         for (const m of [...new Set(order)]) {
+          attempts++;
           const r = await tryModel(url, m, options, m === current ? maxRetries : 1);
           if (r.ok) {
+            lastCall.model = m;
+            lastCall.retries = attempts;
             if (m !== current) {
               recentGoodModel = { model: m, at: Date.now() };
               showToast(`${current} が混雑していたため ${m} で分析しました`, 'warn');
@@ -3521,7 +3582,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.06-6';
+    const APP_VERSION = '2026.12.06-7';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
