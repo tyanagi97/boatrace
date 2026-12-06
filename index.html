@@ -283,6 +283,37 @@
         <p id="lockedPreviewText" class="text-slate-300 line-clamp-2 text-[11px]"></p>
       </div>
 
+      <!-- 予想に使うプロンプト・今回だけの点数指定 -->
+      <div class="rounded-xl bg-navy-950/80 border border-amber-500/25 p-2.5 space-y-2">
+        <div>
+          <div class="text-[11px] font-bold text-slate-400 mb-1">使うプロンプト（✓の方で予想）</div>
+          <div class="flex gap-1 bg-navy-900 p-1 rounded-xl border border-slate-700">
+            <button type="button" id="useSet-A" onclick="setActivePromptSet('A')"></button>
+            <button type="button" id="useSet-B" onclick="setActivePromptSet('B')"></button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <label class="text-[11px] font-bold text-slate-400">今回の点数（買い目）
+            <select id="racePointsSelect" onchange="onRaceOptChange()" class="w-full mt-0.5 rounded-xl bg-navy-900 border border-slate-700 text-white text-base sm:text-sm px-2 py-2">
+              <option value="">設定どおり</option>
+              <option value="1">1点</option><option value="2">2点</option><option value="3">3点</option><option value="4">4点</option><option value="5">5点</option>
+              <option value="6">6点</option><option value="7">7点</option><option value="8">8点</option><option value="9">9点</option><option value="10">10点</option>
+              <option value="12">12点</option><option value="15">15点</option><option value="20">20点</option>
+            </select>
+          </label>
+          <label class="text-[11px] font-bold text-slate-400">今回の穴目
+            <select id="raceAnaSelect" onchange="onRaceOptChange()" class="w-full mt-0.5 rounded-xl bg-navy-900 border border-slate-700 text-white text-base sm:text-sm px-2 py-2">
+              <option value="">おまかせ（1〜6点）</option>
+              <option value="0">出さない</option>
+              <option value="1">1点まで</option>
+              <option value="2">2点まで</option>
+              <option value="3">3点まで</option>
+            </select>
+          </label>
+        </div>
+        <p class="text-[10px] text-slate-500">資金が少ないときは「今回の点数」で絞れます。このレースだけに効き、プロンプト内の点数指示より優先します。</p>
+      </div>
+
       <!-- 実行ボタン -->
       <button id="analyzeBtn" onclick="runAnalysis()"
         class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 active:scale-[0.99] text-white font-extrabold text-sm sm:text-base shadow-lg shadow-sky-500/25 transition flex items-center justify-center gap-2">
@@ -490,6 +521,19 @@
         <button onclick="closeModal('promptModal')" class="text-slate-400 hover:text-white p-1.5 text-lg">✕</button>
       </div>
       <div class="p-4 overflow-y-auto space-y-3 text-xs">
+        <div class="flex gap-1 bg-navy-950 p-1 rounded-xl border border-slate-700">
+          <button type="button" id="editSet-A" onclick="openPromptEditor('A')" class="flex-1 py-2 rounded-lg text-xs font-extrabold"></button>
+          <button type="button" id="editSet-B" onclick="openPromptEditor('B')" class="flex-1 py-2 rounded-lg text-xs font-extrabold"></button>
+        </div>
+        <div class="grid grid-cols-2 gap-2 items-end">
+          <label class="font-bold text-slate-300">名前（12文字まで）
+            <input type="text" id="setNameInput" maxlength="12" class="w-full mt-0.5 rounded-xl bg-navy-950 border border-slate-700 text-white text-base px-2.5 py-2 focus:outline-none focus:border-amber-400">
+          </label>
+          <label class="flex items-center gap-2 rounded-xl bg-navy-950 border border-amber-500/40 px-2.5 py-2.5 font-bold text-amber-200">
+            <input type="checkbox" id="useThisSetChk" class="w-5 h-5 accent-amber-500">このパターンで予想する
+          </label>
+        </div>
+        <button type="button" id="copyOtherSetBtn" onclick="copyOtherSetToForm()" class="w-full py-2 rounded-xl bg-navy-800 border border-slate-600 text-slate-200 font-bold"></button>
         <button onclick="copyPromptAllText()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-navy-950 font-extrabold">📋 プロンプト全文をコピー（読める形）</button>
         <div class="flex items-center gap-2">
           <label class="font-bold text-slate-300 shrink-0">最大点数</label>
@@ -642,6 +686,7 @@
       </div>
       <div class="p-4 overflow-y-auto space-y-3 text-xs">
         <div id="improveDataInfo" class="rounded-xl bg-navy-950/90 border border-slate-800 p-3 space-y-1"></div>
+        <p id="improveTargetInfo" class="text-[11px] text-amber-200 font-bold"></p>
         <button id="improveRunBtn" onclick="runImprove()" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-navy-950 font-extrabold">AIに分析してもらう</button>
         <button id="improveUndoBtn" onclick="undoPromptImprove()" class="hidden w-full py-2 rounded-xl bg-navy-800 border border-slate-600 text-slate-200 font-bold">↩ 前回の反映を元に戻す</button>
         <div id="improveResult" class="space-y-3"></div>
@@ -799,31 +844,143 @@
 ・nextActionChecklistは、レース前の時点で確認できたことだけを3〜5項目（結果を知った後の後知恵は書かない）。`
     };
 
-    function loadMaxPoints() {
+    // ---- プロンプトは2パターン（A／B）。Aは従来の保存場所をそのまま使う ----
+    const SET_KEYS = {
+      A: { prompts: 'br_prompts', max: 'br_max_points', name: 'br_set_name_a' },
+      B: { prompts: 'br_prompts_b', max: 'br_max_points_b', name: 'br_set_name_b' }
+    };
+
+    function loadMaxPoints(set = 'A') {
       try {
-        const n = parseInt(localStorage.getItem('br_max_points'), 10);
+        const n = parseInt(localStorage.getItem(SET_KEYS[set].max), 10);
         if (n >= 1 && n <= 20) return n;
       } catch (e) {}
-      return 10;
+      return set === 'B' ? loadMaxPoints('A') : 10;
     }
 
-    function loadPrompts() {
+    function loadPrompts(set = 'A') {
       try {
-        const saved = JSON.parse(localStorage.getItem('br_prompts') || 'null');
+        const saved = JSON.parse(localStorage.getItem(SET_KEYS[set].prompts) || 'null');
         if (saved && typeof saved === 'object') return { ...DEFAULT_PROMPTS, ...saved };
       } catch (e) {}
-      return { ...DEFAULT_PROMPTS };
+      // Bが未作成なら、今のA（ベース）をコピーして始める
+      return set === 'B' ? loadPrompts('A') : { ...DEFAULT_PROMPTS };
+    }
+
+    function loadSets() {
+      const nm = (set, def) => { try { return localStorage.getItem(SET_KEYS[set].name) || def; } catch (e) { return def; } };
+      return {
+        A: { name: nm('A', 'パターンA'), maxPoints: loadMaxPoints('A'), prompts: loadPrompts('A') },
+        B: { name: nm('B', 'パターンB'), maxPoints: loadMaxPoints('B'), prompts: loadPrompts('B') }
+      };
+    }
+
+    function persistSet(set) {
+      const d = appState.sets[set];
+      try {
+        localStorage.setItem(SET_KEYS[set].prompts, JSON.stringify(d.prompts));
+        localStorage.setItem(SET_KEYS[set].max, String(d.maxPoints));
+        localStorage.setItem(SET_KEYS[set].name, d.name);
+        return true;
+      } catch (e) { return false; }
+    }
+
+    // 予想に使うパターンを切り替える（appState.prompts / maxPoints は常に「使う方」を指す）
+    function setActivePromptSet(set, silent = false) {
+      if (!appState.sets[set]) return;
+      appState.activeSet = set;
+      appState.prompts = appState.sets[set].prompts;
+      appState.maxPoints = appState.sets[set].maxPoints;
+      try { localStorage.setItem('br_active_set', set); } catch (e) {}
+      renderActiveSetUI();
+      updateMaxPointsLabels();
+      switchPhaseBannerOnly();
+      if (!silent) showToast(`「${appState.sets[set].name}」で予想します`, 'info');
+    }
+
+    // 使う方のプロンプトを保存（改善の反映・元に戻す・復元で使う）
+    function persistActivePrompts() {
+      appState.sets[appState.activeSet].prompts = appState.prompts;
+      appState.sets[appState.activeSet].maxPoints = appState.maxPoints;
+      return persistSet(appState.activeSet);
+    }
+
+    function renderActiveSetUI() {
+      ['A', 'B'].forEach(k => {
+        const b = document.getElementById(`useSet-${k}`);
+        if (!b) return;
+        const on = appState.activeSet === k;
+        b.className = `flex-1 min-w-0 py-2 px-2 rounded-lg text-xs font-bold truncate transition ${on ? 'bg-amber-500 text-navy-950' : 'text-slate-400'}`;
+        b.textContent = `${on ? '✓ ' : ''}${k}：${appState.sets[k].name}`;
+      });
+    }
+
+    // ---- レースごとの個別指示（資金の都合で点数を絞る など） ----
+    function raceOpt(key) {
+      const el = document.getElementById(key === 'points' ? 'racePointsSelect' : 'raceAnaSelect');
+      return el ? el.value : '';
+    }
+    // 今回の最大点数（個別指示があればそちらを優先）
+    function effMax() {
+      const n = parseInt(raceOpt('points'), 10);
+      return n >= 1 && n <= 20 ? n : appState.maxPoints;
+    }
+    // 今回の穴目の最大点数（''＝おまかせ1〜6点、'0'＝出さない）
+    function effAnaMax() {
+      const v = raceOpt('ana');
+      return v === '' ? 6 : Math.max(0, Math.min(6, parseInt(v, 10) || 0));
     }
 
     function updateMaxPointsLabels() {
-      document.querySelectorAll('.maxPtsLabel').forEach(el => { el.textContent = appState.maxPoints; });
+      document.querySelectorAll('.maxPtsLabel').forEach(el => { el.textContent = effMax(); });
+      const opt = document.querySelector('#racePointsSelect option[value=""]');
+      if (opt) opt.textContent = `設定どおり（${appState.maxPoints}点）`;
     }
+
+    function onRaceOptChange() {
+      updateMaxPointsLabels();
+      switchPhaseBannerOnly();
+      saveCurrentRace();
+      const n = parseInt(raceOpt('points'), 10);
+      showToast(n ? `このレースは最大${n}点で予想します` : 'このレースは設定どおりの点数で予想します', 'info');
+    }
+
+    // ---- プロンプト編集画面（A／Bどちらを編集中か） ----
+    let editingSet = 'A';
 
     function fillPromptForm(src) {
       document.getElementById('maxPointsInput').value = src.maxPoints;
       ['common', 'p1', 'p2', 'p3'].forEach(k => {
         document.getElementById(`prompt_${k}`).value = src.prompts[k];
       });
+      if (src.name !== undefined) document.getElementById('setNameInput').value = src.name;
+    }
+
+    function openPromptEditor(set) {
+      editingSet = set || appState.activeSet;
+      const d = appState.sets[editingSet];
+      fillPromptForm({ maxPoints: d.maxPoints, prompts: d.prompts, name: d.name });
+      ['A', 'B'].forEach(k => {
+        document.getElementById(`editSet-${k}`).className = `flex-1 py-2 rounded-lg text-xs font-extrabold ${k === editingSet ? 'bg-amber-500 text-navy-950' : 'text-slate-400'}`;
+        document.getElementById(`editSet-${k}`).textContent = `${k}：${appState.sets[k].name}${appState.activeSet === k ? '（予想に使用中）' : ''}`;
+      });
+      document.getElementById('useThisSetChk').checked = appState.activeSet === editingSet;
+      document.getElementById('copyOtherSetBtn').textContent = `${editingSet === 'A' ? 'B' : 'A'}の内容をコピーしてくる`;
+    }
+
+    function copyOtherSetToForm() {
+      const other = editingSet === 'A' ? 'B' : 'A';
+      const btn = event && event.target;
+      if (btn && btn.dataset.confirm !== '1') {
+        btn.dataset.confirm = '1'; btn.textContent = 'もう一度押すとコピー（保存はまだ）';
+        setTimeout(() => { btn.dataset.confirm = ''; btn.textContent = `${other}の内容をコピーしてくる`; }, 3000);
+        return;
+      }
+      btn.dataset.confirm = '';
+      const d = appState.sets[other];
+      fillPromptForm({ maxPoints: d.maxPoints, prompts: d.prompts });
+      btn.textContent = `${other}の内容をコピーしてくる`;
+      showToast(`${other}の内容を入れました。「保存する」で確定します`, 'info');
     }
 
     function savePromptSettings() {
@@ -832,20 +989,20 @@
         showToast('最大点数は1〜20の数字で入れてください', 'warn');
         return;
       }
-      appState.maxPoints = n;
+      const d = appState.sets[editingSet];
+      d.maxPoints = n;
+      d.name = (document.getElementById('setNameInput').value || '').trim().slice(0, 12) || `パターン${editingSet}`;
+      d.prompts = { ...d.prompts };
       ['common', 'p1', 'p2', 'p3'].forEach(k => {
-        appState.prompts[k] = document.getElementById(`prompt_${k}`).value;
+        d.prompts[k] = document.getElementById(`prompt_${k}`).value;
       });
-      try {
-        localStorage.setItem('br_max_points', String(n));
-        localStorage.setItem('br_prompts', JSON.stringify(appState.prompts));
-      } catch (e) {
-        showToast('この端末に保存できませんでした（今回の起動中だけ有効）', 'warn');
-      }
-      updateMaxPointsLabels();
+      if (!persistSet(editingSet)) showToast('この端末に保存できませんでした（今回の起動中だけ有効）', 'warn');
+      const useIt = document.getElementById('useThisSetChk').checked;
+      if (useIt || appState.activeSet === editingSet) setActivePromptSet(useIt ? editingSet : appState.activeSet, true);
+      else renderActiveSetUI();
       switchPhase(appState.currentPhase);
       closeModal('promptModal');
-      showToast(`プロンプトを保存しました（最大${n}点）`, 'success');
+      showToast(`「${d.name}」を保存しました（最大${n}点）${appState.activeSet === editingSet ? '・予想に使用中' : ''}`, 'success');
     }
 
     function resetPromptForm() {
@@ -873,6 +1030,7 @@
     function copyPromptAllText() {
       const v = (id) => document.getElementById(id).value.trim();
       const text = [
+        `【パターン】${editingSet}：${v('setNameInput')}`,
         `【最大点数】${v('maxPointsInput') || appState.maxPoints}点`,
         '',
         '【共通ルール】', v('prompt_common'),
@@ -933,14 +1091,20 @@
       lockedPhase1Summary: null,
       simBets: [],
       allocMode: 'equal',
-      maxPoints: loadMaxPoints(),
-      prompts: loadPrompts(),
+      sets: loadSets(),
+      activeSet: (localStorage.getItem('br_active_set') === 'B') ? 'B' : 'A',
+      maxPoints: 10,
+      prompts: null,
       simStakes: [],
       currentRaceId: null,
       races: {},        // 進行中レースの保存先（画像以外）
       raceImages: {},   // 画像は容量が大きいので起動中のメモリだけに保持
       busy: false
     };
+
+    // 起動時：使う方のパターンを読み込む
+    appState.prompts = appState.sets[appState.activeSet].prompts;
+    appState.maxPoints = appState.sets[appState.activeSet].maxPoints;
 
     const MAX_IMAGES = 6;
 
@@ -997,7 +1161,7 @@
       if (id === 'statsModal') renderStats();
       if (id === 'refRaceModal') openRefRaceModal();
       if (id === 'improveModal') openImproveModal();
-      if (id === 'promptModal') fillPromptForm({ maxPoints: appState.maxPoints, prompts: appState.prompts });
+      if (id === 'promptModal') openPromptEditor(appState.activeSet);
       if (id === 'refModal') renderRefModalContent(document.getElementById('refSearchInput').value || '');
       el.classList.remove('hidden');
     }
@@ -1096,6 +1260,11 @@
     // =========================================================================
     // 4. フェーズ切替・画像入力
     // =========================================================================
+    function switchPhaseBannerOnly() {
+      const cfg = PHASE_CONFIG[appState.currentPhase];
+      if (cfg) document.getElementById('phaseBannerText').innerHTML = cfg.banner.replace(/\{点数\}/g, effMax());
+    }
+
     function switchPhase(phase) {
       const memoEl = document.getElementById('memoInput');
       appState.memos[appState.currentPhase] = memoEl.value;
@@ -1109,7 +1278,7 @@
       });
 
       const cfg = PHASE_CONFIG[phase];
-      document.getElementById('phaseBannerText').innerHTML = cfg.banner.replace(/\{点数\}/g, appState.maxPoints);
+      document.getElementById('phaseBannerText').innerHTML = cfg.banner.replace(/\{点数\}/g, effMax());
       document.getElementById('analyzeBtnText').textContent = cfg.btnText;
       document.getElementById('memoLabel').textContent = cfg.memoLabel;
       memoEl.placeholder = cfg.memoPlaceholder;
@@ -1436,7 +1605,9 @@
       const memo = (appState.memos[phase] || '').trim() || '（なし）';
       const imgCount = appState.images[phase].length;
       const pr = appState.prompts;
-      const fill = (txt) => String(txt || '').replace(/\{点数\}/g, appState.maxPoints);
+      const mx = effMax();
+      const fill = (txt) => String(txt || '').replace(/\{点数\}/g, mx);
+      const pointsOverride = parseInt(raceOpt('points'), 10) >= 1;
 
       // ここは固定（アプリの動作に必要な部分）
       const head = `あなたはボートレース（競艇）の三連単予想を専門とするアナリストです。
@@ -1471,7 +1642,8 @@ ${venueDataText(promptVenue(phase))}
 
 【共通ルール】
 ${fill(pr.common)}
-・買い目の点数は最大${appState.maxPoints}点まで（これを超えない）。`;
+・買い目の点数は最大${mx}点まで（これを超えない）。${pointsOverride ? `
+・【今回の個別指示】資金の都合で、今回は買い目（bets）を最大${mx}点に絞る。プロンプト内の「最低○点」「裏表を両方買う」などの点数に関する指示より、この指示を優先する。${mx}点に収まるよう、1着候補を一番可能性の高い艇に絞り、可能性の低い目から削る。provisionalSummaryも${mx}点以内にする。` : ''}`;
 
       if (phase === 1) {
         return `${head}
@@ -1487,10 +1659,11 @@ ${fill(pr.p1)}`;
 
 ${fill(pr.p2)}
 
-【穴狙い（別枠・毎回必ず出す）】
-・betsとは別に、配当妙味のある穴目を最大6点（最低1点）anaBets に入れる（betsと重複させない。点数はbetsの最大点数に含めない）。
+${effAnaMax() === 0 ? `【穴狙い】
+・今回は資金の都合で穴狙いは出さない。anaBetsは空の配列 [] にする。` : `【穴狙い（別枠・毎回必ず出す）】
+・betsとは別に、配当妙味のある穴目を最大${effAnaMax()}点（最低1点）anaBets に入れる（betsと重複させない。点数はbetsの最大点数に含めない）。
 ・人気薄の艇が1着・2着に絡む展開など、起こりうる根拠がある目を選ぶ。noteに狙う理由を簡潔に書く。
-・prob・breakEvenOdds・actualOddsの書き方はbetsと同じ。`;
+・prob・breakEvenOdds・actualOddsの書き方はbetsと同じ。`}`;
       }
       return `${head}
 
@@ -1818,7 +1991,7 @@ ${fill(pr.p3)}`;
       if (appState.simBets.length) {
         bets = appState.simStakes.map(s => ({ combo: normCombo(s.combo), stake: s.stake }));
       } else if (p2 && !isSkip) {
-        bets = (p2.bets || []).slice(0, appState.maxPoints).map(b => ({ combo: normCombo(b.combo), stake: 100 }));
+        bets = (p2.bets || []).slice(0, effMax()).map(b => ({ combo: normCombo(b.combo), stake: 100 }));
       }
       const stake = bets.reduce((a, b) => a + b.stake, 0);
       const result = normCombo(res.resultCombo);
@@ -1837,6 +2010,8 @@ ${fill(pr.p3)}`;
         hit: !!hitBet,
         // 振り返り用（プロンプト改善の分析に使う）
         review: {
+          set: appState.sets[appState.activeSet].name,
+          points: effMax(),
           condition: extractCondition(),
           pre: (appState.lockedPhase1Summary || '').slice(0, 300),
           formation: p2 ? (p2.formationPattern || '') : '',
@@ -1921,6 +2096,14 @@ ${fill(pr.p3)}`;
         groups[k].n++; groups[k].hit += r.hit ? 1 : 0; groups[k].stake += r.stake; groups[k].ret += r.ret;
       });
 
+      // プロンプトのパターン別
+      const sets = {};
+      bought.forEach(r => {
+        const k = (r.review && r.review.set) || '（記録前）';
+        sets[k] = sets[k] || { n: 0, hit: 0, stake: 0, ret: 0 };
+        sets[k].n++; sets[k].hit += r.hit ? 1 : 0; sets[k].stake += r.stake; sets[k].ret += r.ret;
+      });
+
       // 開催場別
       const venues = {};
       inRange.filter(r => r.stake > 0).forEach(r => {
@@ -1950,6 +2133,18 @@ ${fill(pr.p3)}`;
                 const g = groups[k];
                 const gr = g.stake ? g.ret / g.stake * 100 : 0;
                 return `<tr><td class="py-1.5 px-2 font-sans font-bold text-white">${k}</td><td class="px-2 text-right">${g.n}</td><td class="px-2 text-right">${(g.hit / g.n * 100).toFixed(0)}%</td><td class="px-2 text-right ${gr >= 100 ? 'text-emerald-300' : 'text-rose-400'}">${gr.toFixed(0)}%</td></tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>` : ''}
+        ${Object.keys(sets).length > 1 || Object.keys(sets).some(k => k !== '（記録前）') ? `
+        <div class="table-wrap rounded-xl border border-amber-500/30">
+          <table class="w-full text-xs font-mono">
+            <thead><tr class="bg-navy-950 text-slate-400"><th class="py-1.5 px-2 text-left font-sans">プロンプト</th><th class="px-2 text-right">件数</th><th class="px-2 text-right">的中率</th><th class="px-2 text-right">回収率</th></tr></thead>
+            <tbody class="divide-y divide-slate-800">
+              ${Object.entries(sets).map(([k, g]) => {
+                const gr = g.stake ? g.ret / g.stake * 100 : 0;
+                return `<tr><td class="py-1.5 px-2 font-sans font-bold text-white">${escapeHtml(k)}</td><td class="px-2 text-right">${g.n}</td><td class="px-2 text-right">${(g.hit / g.n * 100).toFixed(0)}%</td><td class="px-2 text-right ${gr >= 100 ? 'text-emerald-300' : 'text-rose-400'}">${gr.toFixed(0)}%</td></tr>`;
               }).join('')}
             </tbody>
           </table>
@@ -2326,6 +2521,8 @@ ${text || '（なし）'}`;
           `勝負度別：${groupBy(bought, r => (r.verdict.match(/^[SABC]/) || ['他'])[0])}`,
           `開催場別：${groupBy(bought, recVenue)}`,
           `条件別：${groupBy(bought, r => r.review && r.review.condition)}`,
+          `プロンプト別：${groupBy(bought, r => r.review && r.review.set)}`,
+          `点数別：${groupBy(bought, r => r.review && r.review.points ? r.review.points + '点' : '')}`,
           refs.length ? `参考レース（${refDates}）全体：${refAgg(refs)}` : '',
           refs.length ? `参考レースの決まり手：${techAgg}` : '',
           refByCond ? `参考レースの条件別：\n${refByCond}` : '',
@@ -2345,6 +2542,7 @@ ${text || '（なし）'}`;
         ${enough ? '' : '<div class="text-amber-300">⚠️ 合計20件未満です。たまたまの結果に引っぱられやすいので、修正案は参考程度に見てください。</div>'}`;
       let prev = null; try { prev = JSON.parse(localStorage.getItem('br_prompts_prev') || 'null'); } catch (e) {}
       document.getElementById('improveUndoBtn').classList.toggle('hidden', !prev);
+      document.getElementById('improveTargetInfo').textContent = `修正の対象：今「予想に使用中」の ${appState.activeSet}：${appState.sets[appState.activeSet].name}（もう一方を直したいときは、先に切り替えてください）`;
       if (improveDraft) renderImproveResult(); else document.getElementById('improveResult').innerHTML = '';
     }
 
@@ -2385,7 +2583,7 @@ ${text || '（なし）'}`;
 ・findings には「何が問題か」「根拠になった結果（件数や例）」「どう直したか」を入れる。changeNotes には変更点を短く箇条書きで。
 ・回収率の改善を最優先にする。的中率だけを上げるために点数を増やしすぎない。
 
-【現在のプロンプト（最大${appState.maxPoints}点）】
+【現在のプロンプト「${appState.sets[appState.activeSet].name}」（最大${appState.maxPoints}点）】
 ＜共通ルール＞
 ${pr.common}
 ＜フェーズ1＞
@@ -2457,13 +2655,14 @@ ${d.refLines.join('\n') || '（なし）'}`;
       const picked = IMPROVE_SECTIONS.filter(([k]) => { const c = document.getElementById(`imp-chk-${k}`); return c && c.checked && !c.disabled; });
       if (!picked.length) { showToast('反映する欄にチェックを入れてください', 'warn'); return; }
       const before = { ...appState.prompts };
+      appState.prompts = { ...appState.prompts };
       picked.forEach(([k]) => {
         const t = document.getElementById(`imp-txt-${k}`);
         if (t && t.value.trim()) appState.prompts[k] = t.value;
       });
       try {
-        localStorage.setItem('br_prompts_prev', JSON.stringify({ at: Date.now(), prompts: before }));
-        localStorage.setItem('br_prompts', JSON.stringify(appState.prompts));
+        localStorage.setItem('br_prompts_prev', JSON.stringify({ at: Date.now(), set: appState.activeSet, prompts: before }));
+        if (!persistActivePrompts()) throw new Error('save');
       } catch (e) { showToast('この端末に保存できませんでした', 'error'); return; }
       improveDraft = null;
       document.getElementById('improveResult').innerHTML = `<p class="text-center text-emerald-300 font-bold py-3">反映しました（${picked.map(p => p[1]).join('・')}）</p>`;
@@ -2481,11 +2680,12 @@ ${d.refLines.join('\n') || '（なし）'}`;
         return;
       }
       btn.dataset.confirm = '';
-      appState.prompts = { ...DEFAULT_PROMPTS, ...prev.prompts };
-      try {
-        localStorage.setItem('br_prompts', JSON.stringify(appState.prompts));
-        localStorage.removeItem('br_prompts_prev');
-      } catch (e) {}
+      // 反映したときのパターンに戻す
+      const target = prev.set === 'B' ? 'B' : 'A';
+      appState.sets[target].prompts = { ...DEFAULT_PROMPTS, ...prev.prompts };
+      persistSet(target);
+      if (appState.activeSet === target) appState.prompts = appState.sets[target].prompts;
+      try { localStorage.removeItem('br_prompts_prev'); } catch (e) {}
       btn.classList.add('hidden'); btn.textContent = '↩ 前回の反映を元に戻す';
       showToast('反映前のプロンプトに戻しました', 'success');
     }
@@ -2500,7 +2700,8 @@ ${d.refLines.join('\n') || '（なし）'}`;
       return {
         app: 'boatrace-pro-analyst', version: 1, savedAt: new Date().toISOString(),
         history: loadHistory(), refs: loadRefs(), races,
-        prompts: appState.prompts, maxPoints: appState.maxPoints,
+        prompts: appState.sets.A.prompts, maxPoints: appState.sets.A.maxPoints,
+        sets: appState.sets, activeSet: appState.activeSet,
         model: appState.model, speed: appState.speed
       };
     }
@@ -2559,14 +2760,23 @@ ${d.refLines.join('\n') || '（なし）'}`;
       Object.values(d.races || {}).forEach(r => { if (r && r.id && !appState.races[r.id]) { appState.races[r.id] = r; addR++; } });
       persistRaces(); renderRaceSwitcher();
       // プロンプト・点数・モデル設定
-      if (d.prompts && typeof d.prompts === 'object') {
-        appState.prompts = { ...DEFAULT_PROMPTS, ...d.prompts };
-        try { localStorage.setItem('br_prompts', JSON.stringify(appState.prompts)); } catch (e) {}
-      }
-      if (d.maxPoints >= 1 && d.maxPoints <= 20) {
-        appState.maxPoints = d.maxPoints;
-        try { localStorage.setItem('br_max_points', String(d.maxPoints)); } catch (e) {}
-        updateMaxPointsLabels();
+      if (d.sets && d.sets.A && d.sets.B) {
+        ['A', 'B'].forEach(k => {
+          const src = d.sets[k];
+          appState.sets[k] = {
+            name: String(src.name || `パターン${k}`).slice(0, 12),
+            maxPoints: src.maxPoints >= 1 && src.maxPoints <= 20 ? src.maxPoints : 10,
+            prompts: { ...DEFAULT_PROMPTS, ...(src.prompts || {}) }
+          };
+          persistSet(k);
+        });
+        setActivePromptSet(d.activeSet === 'B' ? 'B' : 'A', true);
+      } else if (d.prompts && typeof d.prompts === 'object') {
+        // 古いバックアップ（パターン1つだけ）はAに入れる
+        appState.sets.A.prompts = { ...DEFAULT_PROMPTS, ...d.prompts };
+        if (d.maxPoints >= 1 && d.maxPoints <= 20) appState.sets.A.maxPoints = d.maxPoints;
+        persistSet('A');
+        setActivePromptSet(appState.activeSet, true);
       }
       if (d.speed) { appState.speed = d.speed; try { localStorage.setItem('br_speed', d.speed); } catch (e) {} }
       if (d.model) { appState.model = d.model; try { localStorage.setItem('br_gemini_model', d.model); } catch (e) {} }
@@ -2643,7 +2853,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs pt-1">
               <div class="bg-navy-900/90 p-2 rounded-lg border border-slate-800">
-                <span class="text-slate-400 block text-[10px]">暫定買い目（最大${appState.maxPoints}点）</span>
+                <span class="text-slate-400 block text-[10px]">暫定買い目（最大${effMax()}点）</span>
                 <div class="mt-0.5 font-bold text-white">${formatComboBadges(data.provisionalSummary)}</div>
               </div>
               <div class="bg-navy-900/90 p-2 rounded-lg border border-slate-800">
@@ -2763,7 +2973,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
 
           <!-- 1. 最終購入推奨買い目リスト -->
           <div class="space-y-1.5">
-            <h4 class="font-extrabold text-emerald-300 text-xs sm:text-sm">1. 【最終購入推奨】厳選買い目リスト（最大${appState.maxPoints}点）</h4>
+            <h4 class="font-extrabold text-emerald-300 text-xs sm:text-sm">1. 【最終購入推奨】厳選買い目リスト（最大${effMax()}点）</h4>
             <div class="table-wrap rounded-xl border border-slate-700/80">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
@@ -2776,7 +2986,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800 bg-navy-900/50 font-mono">
-                  ${(data.bets || []).slice(0, appState.maxPoints).map(bet => {
+                  ${(data.bets || []).slice(0, effMax()).map(bet => {
                     const hasOdds = bet.actualOdds !== null && bet.actualOdds !== undefined && bet.actualOdds > 0;
                     const evVal = hasOdds ? ((bet.prob / 100) * bet.actualOdds).toFixed(2) : '-';
                     const evColor = hasOdds ? (parseFloat(evVal) >= 1.15 ? 'text-emerald-400 font-extrabold' : (parseFloat(evVal) >= 1.0 ? 'text-sky-300 font-bold' : 'text-rose-400')) : 'text-slate-400';
@@ -2799,9 +3009,9 @@ ${d.refLines.join('\n') || '（なし）'}`;
           </div>
 
           <!-- 穴狙い（別枠） -->
-          ${(data.anaBets || []).length ? `
+          ${(data.anaBets || []).length && effAnaMax() > 0 ? `
           <div class="space-y-1.5">
-            <h4 class="font-extrabold text-amber-300 text-xs sm:text-sm">🎯 穴狙い（別枠・${Math.min(6, (data.anaBets || []).length)}点）</h4>
+            <h4 class="font-extrabold text-amber-300 text-xs sm:text-sm">🎯 穴狙い（別枠・${Math.min(effAnaMax(), (data.anaBets || []).length)}点）</h4>
             <div class="table-wrap rounded-xl border border-amber-500/40">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
@@ -2814,7 +3024,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800 bg-amber-950/20 font-mono">
-                  ${(data.anaBets || []).slice(0, 6).map(bet => {
+                  ${(data.anaBets || []).slice(0, effAnaMax()).map(bet => {
                     const hasOdds = bet.actualOdds !== null && bet.actualOdds !== undefined && bet.actualOdds > 0;
                     const evVal = hasOdds ? ((bet.prob / 100) * bet.actualOdds).toFixed(2) : '-';
                     return `
@@ -2853,14 +3063,14 @@ ${d.refLines.join('\n') || '（なし）'}`;
               <p class="text-[11px] text-slate-400">${escapeHtml(data.updatedProbSummary)}</p>
             </div>
             <div class="rounded-xl bg-navy-950/70 border border-slate-800 p-3 space-y-1.5">
-              <h4 class="font-extrabold text-rose-300">4. ${appState.maxPoints}点に絞るため削った目と理由</h4>
+              <h4 class="font-extrabold text-rose-300">4. ${effMax()}点に絞るため削った目と理由</h4>
               <p class="text-slate-200 leading-relaxed">${escapeHtml(data.cutBetsReason)}</p>
             </div>
           </div>
         `;
 
         // 資金配分シミュレーターを起動
-        initSimulatorFromBets((data.bets || []).slice(0, appState.maxPoints), (data.anaBets || []).slice(0, 6));
+        initSimulatorFromBets((data.bets || []).slice(0, effMax()), (data.anaBets || []).slice(0, effAnaMax()));
         simSection.classList.remove('hidden');
 
         nextAction.innerHTML = `
@@ -3206,6 +3416,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
         stadium: document.getElementById('stadiumSelect').value,
         raceNum: document.getElementById('raceNumSelect').value,
         budget: document.getElementById('budgetInput').value,
+        opts: { points: raceOpt('points'), ana: raceOpt('ana') },
         memos: { ...appState.memos },
         reports: { ...appState.reports },
         lockedPhase1Summary: appState.lockedPhase1Summary,
@@ -3245,6 +3456,9 @@ ${d.refLines.join('\n') || '（なし）'}`;
       document.getElementById('stadiumSelect').value = r.stadium || '';
       document.getElementById('raceNumSelect').value = r.raceNum || '';
       document.getElementById('budgetInput').value = r.budget || 6000;
+      document.getElementById('racePointsSelect').value = (r.opts && r.opts.points) || '';
+      document.getElementById('raceAnaSelect').value = (r.opts && r.opts.ana) || '';
+      updateMaxPointsLabels();
       document.getElementById('memoInput').value = appState.memos[r.phase || 1] || '';
       updateLockBadge();
       appState.currentPhase = r.phase || 1;   // switchPhaseでメモを上書きしないよう先に合わせる
@@ -3306,7 +3520,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.06-4';
+    const APP_VERSION = '2026.12.06-5';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
@@ -3333,6 +3547,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
 
     function init() {
       document.getElementById('appVersionLabel').textContent = APP_VERSION;
+      renderActiveSetUI();
       setTimeout(() => checkForUpdate(false), 1500);
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(false); });
       updateSettingsUI();
