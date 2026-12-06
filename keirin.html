@@ -204,6 +204,8 @@
                 <th class="py-1.5 px-1 font-normal">捲</th>
                 <th class="py-1.5 px-1 font-normal">差</th>
                 <th class="py-1.5 px-1 font-normal">マ</th>
+                <th class="py-1.5 px-1 font-normal">直近（新しい順）</th>
+                <th class="py-1.5 px-1 font-normal">短評</th>
                 <th class="py-1.5 px-1 font-normal">欠</th>
                 <th class="py-1.5 px-1 font-normal"></th>
               </tr>
@@ -522,6 +524,7 @@
       tankiPenalty: 0.25, // 単騎の減点
       lineSize: 0.12,     // ライン人数1人あたりの加点
       winCount: 0.10,     // 勝ち星（決まり手合計）の厚み
+      recent: 0.20,       // 直近成績（最近12走の着順）の重み。得点と重なるので控えめ
       bankSelf: 0.25,     // 333mで自力に加点／500mで減点
       bankChase: 0.25,    // 500mで追込に加点／333mで減点
       mogaki: 0.25,       // 先行争い時の先頭減点
@@ -545,7 +548,7 @@
       ['score', '競走得点の重み', 0.1], ['sdFloor', '得点のばらつき下限（点）', 0.5], ['temp', '確率の温度（小=本命寄り）', 0.05],
       ['headSelf', '先頭：自力率', 0.05], ['back', '先頭：バック回数', 0.05], ['banteFromHead', '番手：前の選手の強さ', 0.05],
       ['chase', '番手以降：追込率', 0.05], ['thirdPenalty', '3番手以降の減点', 0.05], ['tankiPenalty', '単騎の減点', 0.05],
-      ['lineSize', 'ライン人数（1人あたり）', 0.01], ['winCount', '勝ち星の厚み', 0.01], ['bankSelf', 'バンク補正：自力', 0.05],
+      ['lineSize', 'ライン人数（1人あたり）', 0.01], ['winCount', '勝ち星の厚み', 0.01], ['recent', '直近成績の重み', 0.05], ['bankSelf', 'バンク補正：自力', 0.05],
       ['bankChase', 'バンク補正：追込', 0.05], ['mogaki', '先行争いの減点', 0.05], ['linkBante', '2着：番手が続く倍率', 0.1],
       ['linkReverse', '2着：前の選手が残る倍率', 0.1], ['linkLine', '2着：同ライン倍率', 0.1], ['link3', '3着：同ライン倍率', 0.05],
       ['blend', 'ツール確率の割合（残りは市場）', 0.05], ['payoutRate', '払戻率', 0.01], ['evMin', '推奨する期待値の下限', 0.05], ['minProb3', '3連系の最低確率(%)', 0.1], ['minProb2', '2車系の最低確率(%)', 0.5],
@@ -571,6 +574,7 @@
       riders: [],
       lineGroups: [],
       lineSource: '',
+      bankGuess: null,  // 場が未設定のとき、距離と周回から推定した周長
       analysis: null,
       odds: {},
       recs: null,
@@ -685,6 +689,7 @@
     const GRADE_RE = /^(SS|S1|S2|A1|A2|A3|L1)$/;
     const STYLE_RE = /^(逃|両|追|自)$/;
     const NAME_RE = /^[぀-ヿ㐀-鿿々ヶ]{1,6}$/;
+    const WIDE_COLS = ['S', 'H', 'B', '逃', '捲', '差', 'マ', '1着', '2着', '3着', '着外'];
     const VOCAB = new Set([
       ...PREFS, '逃', '両', '追', '自', '捲', '差', 'マ', '欠車', '欠場', '期', '歳', '選手名', '選手', '府県', '年齢', '期別', '級班', '級',
       '班', '脚質', 'ギヤ', '倍数', '競走得点', '得点', '勝率', '連対率', '着', '枠', '車番', '車', '予想', '並び', '短評', 'コメント',
@@ -703,7 +708,8 @@
 
     // 出走表テキスト → 選手リスト・場・R・並び
     function parseEntry(text) {
-      const norm = normalizeText(text);
+      // 直近成績の日付「11/29FI」を1語のまま残す（tokenize が / で区切るため）
+      const norm = normalizeText(text).replace(/(^|\s)(\d{1,2})\/(\d{1,2})(?=[FG])/gm, '$1@$2-$3');
       const tokens = tokenize(norm);
       const gradeIdx = tokens.map((t, i) => GRADE_RE.test(t) ? i : -1).filter(i => i >= 0);
       const riders = [];
@@ -718,6 +724,8 @@
         }
         let nameStart = nameEnd;
         if (nameEnd > 0 && nameEnd - 1 > prevEnd && NAME_RE.test(tokens[nameEnd - 1]) && !VOCAB.has(tokens[nameEnd - 1])) nameStart = nameEnd - 1;
+        // 同じ名前が2回続く表（「土生敦弘 土生敦弘」）は1つにまとめる
+        if (nameStart >= 0 && nameStart < nameEnd && tokens[nameStart] === tokens[nameEnd]) nameStart = nameEnd;
         // 見つからなければ級班の後ろを探す（「S1 山田太郎」の並びの表）
         if (nameStart < 0) {
           const nextG = gradeIdx[gi + 1] ?? tokens.length;
@@ -750,11 +758,12 @@
       const usedHeader = colOrder.filter(c => ['逃', '捲', '差', 'マ', 'B'].includes(c)).length >= 3;
       if (!usedHeader) colOrder = ['S', 'B', '逃', '捲', '差', 'マ'];
 
-      const out = riders.map((r, i) => {
+      const outRaw = riders.map((r, i) => {
         const seg = tokens.slice(starts[i], starts[i + 1] ?? tokens.length);
         const rider = {
           car: r.car, name: r.name, pref: '', grade: r.grade, style: '', score: null,
-          S: null, B: null, nige: null, makuri: null, sashi: null, mark: null, scratched: false
+          S: null, B: null, nige: null, makuri: null, sashi: null, mark: null, scratched: false,
+          gear: null, comment: '', recent: []
         };
         rider.pref = seg.find(t => PREFS.includes(t)) || '';
         const st = seg.find(t => STYLE_RE.test(t));
@@ -775,17 +784,44 @@
         if (Object.keys(labeled).length < 2) {
           for (const k of Object.keys(labeled)) delete labeled[k];
           const ints = [];
+          let toRate = false;
           for (const t of after) {
             if (/^\d{1,3}$/.test(t)) ints.push(parseInt(t, 10));
             else if (isNum(t) && /\./.test(t) && +t >= 3 && +t < 5) continue; // ギヤ倍数
-            else if (/%$/.test(t) || (isNum(t) && /\./.test(t))) break;        // 勝率などに入ったら終わり
-            if (ints.length >= colOrder.length) break;
+            else if (/%$/.test(t)) { toRate = true; break; }                   // 勝率などに入ったら終わり
+            else if (isNum(t) && /\./.test(t)) break;
+            if (ints.length >= 14) break;
           }
-          colOrder.forEach((c, k) => { if (ints[k] !== undefined) labeled[c] = ints[k]; });
+          // 見出し無しで「整数11個→勝率」の表（S・H・B・逃・捲・差・マ・1着・2着・3着・着外）
+          let order = colOrder;
+          if (!usedHeader && toRate && ints.length === 11) { order = WIDE_COLS; rider.layout = 'wide'; }
+          order.forEach((c, k) => { if (ints[k] !== undefined) labeled[c] = ints[k]; });
         }
+        // ギヤ倍数と短評（得点の後ろ、勝率より後の「3.92」とその後ろの文）
+        const gi = after.findIndex(t => /^[34]\.\d{2}$/.test(t));
+        if (gi >= 0) {
+          rider.gear = parseFloat(after[gi]);
+          const cm = after[gi + 1] || '';
+          if (cm && !/^\d/.test(cm) && !/選んだ|オッズ/.test(cm)) rider.comment = cm.replace(/[。.]$/, '');
+        }
+        rider.recent = parseRecent(seg.slice(seg.indexOf(r.grade) + 1));
         const map = { S: 'S', B: 'B', '逃': 'nige', '捲': 'makuri', '差': 'sashi', 'マ': 'mark' };
         Object.entries(labeled).forEach(([k, v]) => { if (map[k]) rider[map[k]] = v; });
         return rider;
+      });
+
+      // 出走表と直近成績を続けて貼ると同じ選手が何度も出てくるので、名前（無ければ車番）でまとめる
+      const out = [];
+      const byKey = {};
+      outRaw.forEach(r => {
+        const k = r.name ? `n:${r.name}` : `c:${r.car}`;
+        const cur = byKey[k];
+        if (!cur) { byKey[k] = r; out.push(r); return; }
+        if (!(cur.score > 0) && r.score > 0) {
+          const keep = cur.recent.length >= r.recent.length ? cur.recent : r.recent;
+          Object.assign(cur, r, { recent: keep });
+        } else if (r.recent.length > cur.recent.length) cur.recent = r.recent;
+        if (r.scratched) cur.scratched = true;
       });
 
       // 車番が読めない・重複するときは登場順で振り直す
@@ -809,7 +845,25 @@
           if (/\d/.test(rest)) { lineText = rest; break; }
         }
       }
-      return { riders: out, venue, raceNum, lineText, usedHeader };
+      // 距離と周回（「1625m 4周」）からバンク周長を推定（場名が無いとき用）
+      const dm = norm.match(/(\d{4})\s*m\s*(\d)\s*周/);
+      const bankGuess = dm ? bankClass(parseInt(dm[1], 10) / parseInt(dm[2], 10)) : null;
+      return { riders: out, venue, raceNum, lineText, usedHeader: usedHeader || out.some(r => r.layout === 'wide'), bankGuess };
+    }
+
+    // 直近成績（新しい順）：「@11-29FI 奈良 初特選 2 準決勝 1 決 勝 7 …」→ [2,1,7,…]
+    //   数字＝着順、'X'＝失格・落車・棄権など（着外扱い）。欠場は数えない
+    function parseRecent(seg) {
+      const res = [];
+      let started = false;
+      for (const t of seg) {
+        if (/^@\d/.test(t)) { started = true; continue; }
+        if (!started) continue;
+        if (/^\d{1,2}R$/.test(t) || /^(選んだ|枠|本紙|出走表)/.test(t) || /^\d+\.\d+/.test(t)) break;
+        if (/^[1-9]$/.test(t)) res.push(parseInt(t, 10));
+        else if (/^(失|落|棄|故|妨|反|失格|落車|棄権)$/.test(t)) res.push('X');
+      }
+      return res;
     }
 
     // 並びの文字 → [[1,5],[3],[4,8,7]]
@@ -839,6 +893,72 @@
       const order = { '逃': 0, '両': 1, '追': 2, '': 1 };
       const groups = Object.values(g).map(arr => arr.sort((a, b) => (order[a.style] - order[b.style]) || ((b.score || 0) - (a.score || 0))).map(r => r.car));
       // 人数が多いライン（＝主力）を前にしておく
+      return groups.sort((a, b) => b.length - a.length);
+    }
+
+    // 短評（「自力」「土生君」「愛知勢へ」「中部4番手」）から並びを組む。読めなければ null
+    function commentLines(riders) {
+      const act = riders.filter(r => !r.scratched && r.car);
+      if (act.length < 3 || act.every(r => r.grade === 'L1')) return null;
+      const withC = act.filter(r => r.comment);
+      if (withC.length < Math.ceil(act.length * 0.6)) return null;
+      const AREA = { ...Object.fromEntries(Object.keys(REGION).map(k => [k, REGION[k]])), '南関': REGION['南関東'], '北日本': REGION['北日本'], '東北': REGION['北日本'], '北陸': ['富山', '石川', '福井'], '東海': ['静岡', '岐阜', '愛知', '三重'], '関西': REGION['近畿'] };
+      const plan = {};
+      act.forEach(r => {
+        const c = normalizeText(r.comment || '');
+        const p = { type: '', target: null, area: null, pos: null };
+        const pm = c.match(/([2-9])番手/);
+        if (pm) p.pos = parseInt(pm[1], 10);
+        // ほかの選手の名字（先頭2〜3文字）が書いてあればその選手の後ろ
+        let best = null;
+        act.forEach(o => {
+          if (o === r || !o.name) return;
+          for (const len of [3, 2]) {
+            const sur = o.name.slice(0, len);
+            if (sur.length === len && c.includes(sur) && (!best || len > best.len)) { best = { car: o.car, len }; break; }
+          }
+        });
+        if (best) { p.type = 'follow'; p.target = best.car; }
+        else if (/単騎|単独/.test(c)) p.type = 'tanki';
+        else if (/自力|自分|自在|先行|前で|逃げ/.test(c)) p.type = 'head';
+        else {
+          const area = Object.keys(AREA).sort((a, b) => b.length - a.length).find(k => c.includes(k))
+            || PREFS.find(k => c.includes(k)) || (/地元/.test(c) ? r.pref : null);
+          if (area) { p.type = 'area'; p.area = area; }
+        }
+        plan[r.car] = p;
+      });
+      const lines = act.filter(r => plan[r.car].type === 'head').map(r => [r.car]);
+      if (!lines.length) return null;
+      const lineOf = (car) => lines.find(l => l.includes(car));
+      // 1) 名指しのマーク（前の選手が決まるまで繰り返す）
+      for (let pass = 0; pass < 5; pass++) {
+        act.forEach(r => {
+          const p = plan[r.car];
+          if (p.type !== 'follow' || lineOf(r.car)) return;
+          const l = lineOf(p.target);
+          if (!l) return;
+          const at = l.indexOf(p.target) + 1;
+          if (at >= l.length) l.push(r.car); else l.splice(at, 0, r.car);
+        });
+      }
+      // 2) 「○○勢へ」「中部」：その府県・地区の選手がいるラインの後ろ
+      const inArea = (car, area) => { const pref = act.find(x => x.car === car).pref; return area === pref || (AREA[area] || []).includes(pref); };
+      act.forEach(r => {
+        const p = plan[r.car];
+        if (p.type !== 'area' || lineOf(r.car)) return;
+        const l = lines.find(l => l.some(c => inArea(c, p.area)));
+        if (l) l.push(r.car);
+      });
+      // 3) 「4番手」の指定があれば位置を合わせる
+      act.forEach(r => {
+        const p = plan[r.car], l = lineOf(r.car);
+        if (!p.pos || !l || l[0] === r.car) return;
+        l.splice(l.indexOf(r.car), 1);
+        l.splice(Math.min(p.pos - 1, l.length), 0, r.car);
+      });
+      const placed = new Set(lines.flat());
+      const groups = lines.concat(act.filter(r => !placed.has(r.car)).map(r => [r.car]));
       return groups.sort((a, b) => b.length - a.length);
     }
 
@@ -887,7 +1007,7 @@
       const sel = document.getElementById('bankSelect').value;
       if (sel !== 'auto') return parseInt(sel, 10);
       const v = document.getElementById('venueSelect').value;
-      return v ? bankClass(VENUE_BANK[v]) : 400;
+      return v ? bankClass(VENUE_BANK[v]) : (state.bankGuess || 400);
     }
 
     function computeAnalysis(ridersAll, groups, bank, W) {
@@ -923,6 +1043,15 @@
       });
       const avgLogWins = riders.reduce((a, r) => a + Math.log1p(info[r.car].techTotal), 0) / n;
 
+      // 直近成績：最近12走の着順を点にして（新しいほど重く）メンバー内で比べる
+      riders.forEach(r => { info[r.car].form = recentForm(r.recent); info[r.car].formZ = 0; });
+      const fs = riders.map(r => info[r.car].form).filter(v => v !== null);
+      if (fs.length >= 2) {
+        const fm = fs.reduce((a, b) => a + b, 0) / fs.length;
+        const fsd = Math.max(0.1, Math.sqrt(fs.reduce((a, b) => a + (b - fm) ** 2, 0) / fs.length));
+        riders.forEach(r => { const f = info[r.car].form; if (f !== null) info[r.car].formZ = Math.max(-2, Math.min(2, (f - fm) / fsd)); });
+      }
+
       // 先頭の「押す力」（番手の上乗せや主導権判定に使う）
       const headPower = (c) => { const x = info[c]; return x.z + W.back * x.backN + W.headSelf * (x.selfRate - 0.5); };
 
@@ -935,8 +1064,8 @@
 
       cars.forEach(c => {
         const x = info[c], p = x.p;
-        let win = W.score * x.z + W.winCount * (Math.log1p(x.techTotal) - avgLogWins);
-        let place = W.score * x.z;
+        let win = W.score * x.z + W.winCount * (Math.log1p(x.techTotal) - avgLogWins) + (W.recent || 0) * x.formZ;
+        let place = W.score * x.z + (W.recent || 0) * 0.8 * x.formZ;
         if (!girls) {
           win += W.lineSize * (p.size - 1);
           place += W.lineSize * (p.size - 1);
@@ -1017,7 +1146,17 @@
       const leader = heads.slice().sort((a, b) => (info[b].backN * 0.6 + info[b].selfRate * 0.4 + info[b].z * 0.2) - (info[a].backN * 0.6 + info[a].selfRate * 0.4 + info[a].z * 0.2))[0];
 
       const ranking = cars.slice().sort((a, b) => info[b].pWin - info[a].pWin);
-      return { cars, info, tri, exa, chaos, mogaki, selfHeads, leader, ranking, girls, bank, missing, mean, sd, groups };
+      return { cars, info, tri, exa, chaos, mogaki, selfHeads, leader, ranking, girls, bank, missing, mean, sd, groups, hasForm: fs.length >= 2 };
+    }
+
+    // 着順 → 点（1着1.0 … 6着以下・失格などは0）。3走未満なら null
+    const FORM_PTS = { 1: 1.0, 2: 0.65, 3: 0.45, 4: 0.25, 5: 0.12 };
+    function recentForm(list) {
+      const l = (Array.isArray(list) ? list : []).slice(0, 12);
+      if (l.length < 3) return null;
+      let s = 0, w = 0;
+      l.forEach((f, k) => { const wt = Math.pow(0.92, k); s += wt * (FORM_PTS[f] || 0); w += wt; });
+      return s / w;
     }
 
     // 券種ごとの確率
@@ -1153,13 +1292,30 @@
           showToast('選手を読み取れませんでした。級班（S1・A2など）が入った表を貼ってください', 'error');
           return;
         }
+        const hasScore = res.riders.some(r => r.score > 0);
+        const nRecent = res.riders.filter(r => r.recent && r.recent.length).length;
+        let merged = false;
+        if (!hasScore && nRecent && state.riders.length) {
+          // 直近成績だけ貼ったとき：今の選手に名前（無ければ車番）で足す
+          res.riders.forEach(n => {
+            const cur = state.riders.find(o => (n.name && o.name === n.name)) || (!n.name && state.riders.find(o => o.car === n.car));
+            if (cur && n.recent.length) { cur.recent = n.recent; merged = true; }
+          });
+        }
+        if (merged) {
+          document.getElementById('parseNote').textContent = `直近成績を${nRecent}人分、今の選手に足しました。`;
+          showToast('直近成績を足しました', 'success');
+          recompute(); saveCurrentRace();
+          return;
+        }
         state.riders = res.riders;
+        state.bankGuess = res.bankGuess || null;
         if (res.venue && !document.getElementById('venueSelect').value) document.getElementById('venueSelect').value = res.venue;
         if (res.raceNum && !document.getElementById('raceNumSelect').value) document.getElementById('raceNumSelect').value = res.raceNum;
         if (res.lineText && !document.getElementById('lineInput').value.trim()) document.getElementById('lineInput').value = res.lineText;
         const noScore = res.riders.filter(r => !(r.score > 0)).length;
         document.getElementById('parseNote').textContent =
-          `${res.riders.length}人を読み取りました。${res.usedHeader ? '見出しから列の並びを合わせました。' : '見出しが無いので「S・B・逃・捲・差・マ」の順と見なしました。'}${noScore ? `得点が読めない選手が${noScore}人います。` : ''}`;
+          `${res.riders.length}人を読み取りました。${res.riders.some(r => r.layout === 'wide') ? '「S・H・B・逃・捲・差・マ・着数」の表として読みました。' : (res.usedHeader ? '見出しから列の並びを合わせました。' : '見出しが無いので「S・B・逃・捲・差・マ」の順と見なしました。')}${nRecent ? `直近成績：${nRecent}人。` : '直近成績は無し（直近成績のページも続けて貼ると使います）。'}${!res.venue && res.bankGuess ? `場名が無いので距離から${res.bankGuess}mバンクと見なしました（違えば場を選んでください）。` : ''}${noScore ? `得点が読めない選手が${noScore}人います。` : ''}`;
         showToast(`${res.riders.length}人を読み取りました`, 'success');
       }
       recompute();
@@ -1170,7 +1326,9 @@
       const cars = state.riders.filter(r => !r.scratched && r.car).map(r => r.car);
       const txt = document.getElementById('lineInput').value;
       const g = txt.trim() ? parseLineText(txt, cars) : null;
-      if (g) { state.lineGroups = g; state.lineSource = '入力'; }
+      if (g) { state.lineGroups = g; state.lineSource = '入力'; return; }
+      const cg = commentLines(state.riders);
+      if (cg) { state.lineGroups = cg; state.lineSource = '短評から推定'; }
       else { state.lineGroups = autoLines(state.riders); state.lineSource = '推定（地区・脚質から）'; }
     }
 
@@ -1192,7 +1350,8 @@
       const b = currentBank();
       const v = document.getElementById('venueSelect').value;
       const real = v ? VENUE_BANK[v] : null;
-      document.getElementById('bankBadge').textContent = `${v || '場未設定'}｜${real && real !== b ? real : b}m${document.getElementById('bankSelect').value === 'auto' ? '' : '（手動）'}`;
+      const how = document.getElementById('bankSelect').value !== 'auto' ? '（手動）' : (!v && state.bankGuess ? '（距離から推定）' : '');
+      document.getElementById('bankBadge').textContent = `${v || '場未設定'}｜${real && real !== b ? real : b}m${how}`;
     }
 
     function renderRiderTable() {
@@ -1208,6 +1367,8 @@
           <td class="py-1 px-1"><select onchange="editRider(${i}, 'style', this.value)" class="cell-input">${['', '逃', '両', '追'].map(s => `<option value="${s}" ${r.style === s ? 'selected' : ''}>${s || '-'}</option>`).join('')}</select></td>
           <td class="py-1 px-1">${inp(i, 'score', '4.4rem', 'number')}</td>
           ${['S', 'B', 'nige', 'makuri', 'sashi', 'mark'].map(f => `<td class="py-1 px-1">${inp(i, f, '2.6rem', 'number')}</td>`).join('')}
+          <td class="py-1 px-1"><input type="text" inputmode="numeric" value="${escapeHtml((r.recent || []).join(''))}" onchange="editRider(${i}, 'recent', this.value)" class="cell-input font-mono" style="width:6.5rem" placeholder="例 2171113"></td>
+          <td class="py-1 px-1">${inp(i, 'comment', '6rem')}</td>
           <td class="py-1 px-1 text-center"><input type="checkbox" ${r.scratched ? 'checked' : ''} onchange="editRider(${i}, 'scratched', this.checked)" class="w-4 h-4 accent-rose-500"></td>
           <td class="py-1 px-1"><button onclick="removeRider(${i})" class="text-rose-400 text-xs px-1">✕</button></td>
         </tr>`).join('');
@@ -1217,6 +1378,7 @@
       const r = state.riders[i];
       if (!r) return;
       if (f === 'scratched') r.scratched = !!v;
+      else if (f === 'recent') r.recent = (normalizeText(v).match(/[1-9X失落棄]/g) || []).map(ch => /[1-9]/.test(ch) ? parseInt(ch, 10) : 'X');
       else if (['score'].includes(f)) r[f] = v === '' ? null : parseFloat(v);
       else if (['car', 'S', 'B', 'nige', 'makuri', 'sashi', 'mark'].includes(f)) r[f] = v === '' ? null : parseInt(v, 10);
       else r[f] = String(v).trim();
@@ -1228,7 +1390,7 @@
       const used = new Set(state.riders.map(r => r.car));
       const car = [1, 2, 3, 4, 5, 6, 7, 8, 9].find(c => !used.has(c));
       if (!car) { showToast('車番は9までです', 'warn'); return; }
-      state.riders.push({ car, name: '', pref: '', grade: '', style: '', score: null, S: null, B: null, nige: null, makuri: null, sashi: null, mark: null, scratched: false });
+      state.riders.push({ car, name: '', pref: '', grade: '', style: '', score: null, S: null, B: null, nige: null, makuri: null, sashi: null, mark: null, scratched: false, gear: null, comment: '', recent: [] });
       recompute(); saveCurrentRace();
     }
 
@@ -1288,6 +1450,11 @@
       if (!an.girls && tp.idx === 2) notes.push(`本命は番手の${name(top)}。前の${tp.ahead}番の先行力を活かせる位置です。`);
       const tanki = an.cars.filter(c => !an.girls && an.info[c].p.size === 1);
       if (tanki.length) notes.push(`単騎：${tanki.map(c => `${c}番`).join('・')}（位置取りが不利なので1着率を下げています）`);
+      if (an.hasForm) {
+        const hot = an.cars.filter(c => an.info[c].formZ >= 1).map(c => `${c}番`);
+        const cold = an.cars.filter(c => an.info[c].formZ <= -1).map(c => `${c}番`);
+        notes.push(`直近成績も加味しています。${hot.length ? `好調：${hot.join('・')}。` : ''}${cold.length ? `不調：${cold.join('・')}。` : ''}`);
+      }
       if (an.missing.length) notes.push(`⚠️ 競走得点が無い選手：${an.missing.map(c => `${c}番`).join('・')}（平均より少し下として計算）`);
       return notes;
     }
@@ -1341,7 +1508,7 @@
                   return `<tr>
                     <td class="py-2 px-1.5 text-center"><span class="px-1.5 py-0.5 rounded font-extrabold text-[11px] ${gc}">${g}</span></td>
                     <td class="py-2 px-1 text-center">${carBadge(c, 'w-6 h-6 text-xs')}</td>
-                    <td class="py-2 px-1.5"><div class="font-bold text-white">${escapeHtml(x.r.name || '-')}</div><div class="text-[10px] text-slate-400">${escapeHtml([x.r.pref, x.r.grade, x.r.style].filter(Boolean).join('・'))}｜B${x.r.B ?? '-'}｜逃${x.r.nige ?? '-'}捲${x.r.makuri ?? '-'}差${x.r.sashi ?? '-'}マ${x.r.mark ?? '-'}</div></td>
+                    <td class="py-2 px-1.5"><div class="font-bold text-white">${escapeHtml(x.r.name || '-')}</div><div class="text-[10px] text-slate-400">${escapeHtml([x.r.pref, x.r.grade, x.r.style].filter(Boolean).join('・'))}｜B${x.r.B ?? '-'}｜逃${x.r.nige ?? '-'}捲${x.r.makuri ?? '-'}差${x.r.sashi ?? '-'}マ${x.r.mark ?? '-'}</div>${x.r.recent && x.r.recent.length ? `<div class="text-[10px] text-slate-400">直近 <span class="font-mono ${x.formZ > 0.5 ? 'text-emerald-300' : (x.formZ < -0.5 ? 'text-rose-300' : 'text-slate-300')}">${escapeHtml(x.r.recent.slice(0, 9).join(''))}</span></div>` : ''}${x.r.comment ? `<div class="text-[10px] text-sky-300/80">「${escapeHtml(x.r.comment)}」</div>` : ''}</td>
                     <td class="py-2 px-1 text-center text-slate-300">${posLabel(an, c)}</td>
                     <td class="py-2 px-1 text-right font-mono text-slate-200">${x.r.score > 0 ? x.r.score.toFixed(2) : '-'}</td>
                     <td class="py-2 px-1 text-right font-mono font-extrabold text-orange-300"><div>${pct(x.pWin)}</div><div class="h-1 mt-0.5 rounded bg-orange-500/70" style="width:${Math.min(100, x.pWin * 200)}%"></div></td>
@@ -1665,6 +1832,7 @@
           winnerPos: an.info[result[0]] ? posLabel(an, result[0]) : '',
           resultP: +(an.tri[result.join('-')] || 0).toFixed(4),
           avgEv: state.recs && state.recs.avgEv != null ? +state.recs.avgEv.toFixed(2) : null,
+          form: an.hasForm, winnerFormZ: an.info[result[0]] ? +(an.info[result[0]].formZ || 0).toFixed(2) : null,
           weightsVer: JSON.stringify(state.W) === JSON.stringify(DEFAULT_WEIGHTS) ? 'default' : 'custom'
         } : null
       };
@@ -1888,6 +2056,7 @@
         lineText: document.getElementById('lineInput').value,
         oddsText: document.getElementById('oddsInput').value,
         riders: state.riders,
+        bankGuess: state.bankGuess,
         betTypes: state.betTypes,
         evMin: document.getElementById('evMinSelect').value,
         maxTotal: document.getElementById('maxTotalSelect').value,
@@ -1929,6 +2098,7 @@
       document.getElementById('techSelect').value = '';
       BET_ORDER.forEach(t => { const el = document.getElementById(`pay-${t}`); if (el) el.value = ''; });
       state.riders = r.riders || [];
+      state.bankGuess = r.bankGuess || null;
       state.betTypes = { '3t': true, '2t': true, '2f': false, 'w': false, '3f': false, ...(r.betTypes || {}) };
       state.simBets = r.simBets || [];
       state.simStakes = r.simStakes || [];
@@ -2045,7 +2215,7 @@
     // =========================================================================
     // 14. 版の表示と更新チェック（※HTMLを直したら APP_VERSION を必ず変える）
     // =========================================================================
-    const APP_VERSION = '2026.12.06-k2';
+    const APP_VERSION = '2026.12.06-k3';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
