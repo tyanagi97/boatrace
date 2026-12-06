@@ -383,7 +383,8 @@
           <ul class="list-disc list-inside space-y-0.5 text-slate-300">
             <li>1着率は勝ちスコアから計算。2着・3着は「同じラインの続き（番手・3番手）」が来やすいよう補正して3連単の全組合せの確率を出します。</li>
             <li>期待値＝確率×オッズ。1.00を超えると理論上はプラスです（競輪の払戻率は約75%なので、平均的な目は0.75前後）。</li>
-            <li>期待値が下限（初期1.10）以上で、確率が低すぎない目だけを推奨します。</li>
+            <li>オッズがある目は、ツールの確率と「市場の確率（払戻率÷オッズ）」を半々で混ぜてから期待値を出します。ツールの読み違いで大穴ばかり選ぶのを防ぐためです。</li>
+            <li>期待値が下限（初期1.10）以上で、確率が低すぎない目（3連系2%以上・2車系3%以上）だけを、「確率×(期待値−1)」の大きい順に推奨します。</li>
             <li>推奨が0点、平均期待値が1.00未満、荒れそうで当たる確率も低い、データ不足のときは「見（けん）」です。</li>
           </ul>
         </div>
@@ -528,8 +529,10 @@
       linkReverse: 1.5,   // 2着：番手が勝ったとき前の選手が残る倍率
       linkLine: 1.4,      // 2着：同じラインのその他
       link3: 1.35,        // 3着：1・2着と同じライン
+      blend: 0.5,         // 期待値に使う確率のうち、このツールの確率の割合（残りは市場＝オッズから逆算した確率）
+      payoutRate: 0.75,   // 払戻率（オッズから市場の確率を逆算するときに使う）
       evMin: 1.10,        // 推奨する期待値の下限
-      minProb3: 0.8,      // 3連単・3連複で推奨する最低確率(%)
+      minProb3: 2.0,      // 3連単・3連複で推奨する最低確率(%)
       minProb2: 3.0,      // 2車単・2車複・ワイドで推奨する最低確率(%)
       maxPts3t: 6, maxPts2t: 3, maxPts2f: 2, maxPtsW: 2, maxPts3f: 3,
       maxTotal: 8,        // 1レースの総点数の上限
@@ -545,7 +548,7 @@
       ['lineSize', 'ライン人数（1人あたり）', 0.01], ['winCount', '勝ち星の厚み', 0.01], ['bankSelf', 'バンク補正：自力', 0.05],
       ['bankChase', 'バンク補正：追込', 0.05], ['mogaki', '先行争いの減点', 0.05], ['linkBante', '2着：番手が続く倍率', 0.1],
       ['linkReverse', '2着：前の選手が残る倍率', 0.1], ['linkLine', '2着：同ライン倍率', 0.1], ['link3', '3着：同ライン倍率', 0.05],
-      ['evMin', '推奨する期待値の下限', 0.05], ['minProb3', '3連系の最低確率(%)', 0.1], ['minProb2', '2車系の最低確率(%)', 0.5],
+      ['blend', 'ツール確率の割合（残りは市場）', 0.05], ['payoutRate', '払戻率', 0.01], ['evMin', '推奨する期待値の下限', 0.05], ['minProb3', '3連系の最低確率(%)', 0.1], ['minProb2', '2車系の最低確率(%)', 0.5],
       ['maxPts3t', '3連単の最大点数', 1], ['maxPts2t', '2車単の最大点数', 1], ['maxPts2f', '2車複の最大点数', 1],
       ['maxPtsW', 'ワイドの最大点数', 1], ['maxPts3f', '3連複の最大点数', 1], ['maxTotal', '総点数の上限', 1],
       ['gradeS', 'S判定の平均期待値', 0.05], ['gradeA', 'A判定の平均期待値', 0.05], ['kenChaos', '見判定：混戦度(0〜1)', 0.01],
@@ -1066,15 +1069,20 @@
       types.forEach(type => {
         const minP = (BET_TYPES[type].legs === 3 ? W.minProb3 : W.minProb2) / 100;
         const rows = allKeys(an, type).map(key => {
-          const p = comboProb(an, key);
+          const pModel = comboProb(an, key);
           const o = odds[key];
-          return { key, type, p, odds: o || null, ev: o ? p * o : null, need: p > 0 ? 1 / p : null };
+          // オッズがある目は、ツールの確率と市場の確率（払戻率÷オッズ）を混ぜる。
+          // ツールの誤差を「お得」と勘違いして大穴ばかり選ぶのを防ぐため（k2で追加）
+          const pMkt = o ? Math.min(1, W.payoutRate / o) : null;
+          const p = o ? W.blend * pModel + (1 - W.blend) * pMkt : pModel;
+          return { key, type, p, pModel, pMkt, odds: o || null, ev: o ? p * o : null, need: pModel > 0 ? 1 / pModel : null };
         });
         const withOdds = rows.filter(r => r.odds);
         perType[type] = { oddsCount: withOdds.length };
         let chosen;
         if (hasOdds && withOdds.length) {
-          chosen = withOdds.filter(r => r.p >= minP && r.ev >= evMin).sort((a, b) => b.ev - a.ev).slice(0, maxPts[type]);
+          // 並べ方は「確率×(期待値−1)」＝当たりやすさも加味した上積みの大きさ
+          chosen = withOdds.filter(r => r.p >= minP && r.ev >= evMin).sort((a, b) => b.p * (b.ev - 1) - a.p * (a.ev - 1)).slice(0, maxPts[type]);
           // 人気の割に確率が低い（買わない方がいい）目
           withOdds.filter(r => r.ev < 0.9).sort((a, b) => b.p - a.p).slice(0, 2).forEach(r => { if (r.p >= minP * 2) overbet.push(r); });
         } else if (!hasOdds) {
@@ -1088,7 +1096,7 @@
 
       // 総点数の上限：期待値（オッズなしは確率）の高い順に残す
       if (picks.length > maxTotal) {
-        picks = picks.slice().sort((a, b) => hasOdds ? (b.ev - a.ev) : (b.p - a.p)).slice(0, maxTotal);
+        picks = picks.slice().sort((a, b) => hasOdds ? (b.p * (b.ev - 1) - a.p * (a.ev - 1)) : (b.p - a.p)).slice(0, maxTotal);
         types.forEach(t => { perType[t].picks = perType[t].picks.filter(r => picks.includes(r)); });
       }
 
@@ -1446,7 +1454,7 @@
             <tbody class="divide-y divide-slate-800 bg-navy-900/50 font-mono">
               ${rows.map(r => `<tr>
                 <td class="py-2 px-1.5 whitespace-nowrap">${comboBadges(r.key)}</td>
-                <td class="py-2 px-1 text-right text-white font-bold">${pct(r.p)}</td>
+                <td class="py-2 px-1 text-right text-white font-bold">${pct(r.p)}${r.odds ? `<div class="text-[9px] text-slate-400 font-normal">ツール${pct(r.pModel)}</div>` : ''}</td>
                 <td class="py-2 px-1 text-right text-amber-300">${r.need ? r.need.toFixed(1) : '-'}</td>
                 <td class="py-2 px-1 text-right text-slate-200">${r.odds ? r.odds.toFixed(1) : '-'}</td>
                 <td class="py-2 px-1.5 text-right ${r.ev == null ? 'text-slate-500' : (r.ev >= 1.15 ? 'text-emerald-400 font-extrabold' : (r.ev >= 1 ? 'text-sky-300 font-bold' : 'text-rose-400'))}">${r.ev == null ? '-' : r.ev.toFixed(2)}</td>
@@ -1480,7 +1488,8 @@
         <div class="space-y-1.5">
           <h4 class="font-extrabold text-rose-300 text-xs sm:text-sm">⚠️ 人気の割に旨味が薄い目（買わない）</h4>
           ${table(rc.overbet)}
-        </div>` : ''}`;
+        </div>` : ''}
+        ${rc.hasOdds ? `<p class="text-[10px] text-slate-400">確率は「ツール${Math.round(state.W.blend * 100)}%＋市場（オッズから逆算）${Math.round((1 - state.W.blend) * 100)}%」で補正した値です。小さい数字がツール単独の確率。必要オッズはツール単独の確率から出しています。</p>` : ''}`;
 
       const simRows = rc.grade === 'K' ? [] : rc.picks;
       initSimulator(simRows, rc.grade === 'K');
@@ -2036,7 +2045,7 @@
     // =========================================================================
     // 14. 版の表示と更新チェック（※HTMLを直したら APP_VERSION を必ず変える）
     // =========================================================================
-    const APP_VERSION = '2026.12.06-k1';
+    const APP_VERSION = '2026.12.06-k2';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
