@@ -370,6 +370,12 @@
           </div>
         </div>
 
+        <!-- 買わない（見送り）チェック -->
+        <label class="flex items-center gap-2 rounded-xl bg-navy-950/80 border border-slate-700 px-3 py-2.5 cursor-pointer select-none">
+          <input type="checkbox" id="noBuyCheck" onchange="setNoBuy(this.checked)" class="w-5 h-5 accent-rose-500 shrink-0">
+          <span class="text-xs sm:text-sm font-bold text-slate-200">🚫 このレースは買わない（見送りとして記録）</span>
+        </label>
+
         <!-- 総予算＆配分モード切り替え -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -1095,6 +1101,7 @@
       reports: { 1: null, 2: null, 3: null },
       lockedPhase1Summary: null,
       simBets: [],
+      noBuy: false,
       allocMode: 'equal',
       sets: loadSets(),
       activeSet: (localStorage.getItem('br_active_set') === 'B') ? 'B' : 'A',
@@ -2097,7 +2104,9 @@ ${fill(pr.p3)}`;
       // 投票内容：シミュレーターの配分（見送り判定なら0円）
       // 投票内容：シミュレーターで「買」にチェックした目と配分（チェックなし＝見送り）
       let bets = [];
-      if (appState.simBets.length) {
+      if (appState.noBuy) {
+        bets = []; // 「買わない」にチェック → 見送り
+      } else if (appState.simBets.length) {
         bets = appState.simStakes.map(s => ({ combo: normCombo(s.combo), stake: s.stake }));
       } else if (p2 && !isSkip) {
         bets = (p2.bets || []).slice(0, effMax()).map(b => ({ combo: normCombo(b.combo), stake: 100 }));
@@ -2135,7 +2144,8 @@ ${fill(pr.p3)}`;
           checklist: (res.nextActionChecklist || []).slice(0, 5),
           exTop: oneDigit(res.exTop), exTopFinish: oneDigit(res.exTopFinish),
           stTop: oneDigit(res.stTop), stTopFinish: oneDigit(res.stTopFinish),
-          upset1: upsetNum(appState.reports[1]), upset2: upsetNum(p2)
+          upset1: upsetNum(appState.reports[1]), upset2: upsetNum(p2),
+          noBuy: !!appState.noBuy
         }
       };
       const list = loadHistory().filter(r => r.id !== rec.id);
@@ -3290,11 +3300,22 @@ ${d.refLines.join('\n') || '（なし）'}`;
       saveCurrentRace();
     }
 
+    // 「買わない」チェック：オンなら購入0円・見送りとして記録する
+    function setNoBuy(on) {
+      appState.noBuy = !!on;
+      const cb = document.getElementById('noBuyCheck');
+      if (cb) cb.checked = appState.noBuy;
+      recalcSimulation();
+      saveCurrentRace();
+    }
+
     function recalcSimulation() {
       const all = appState.simBets;
-      if (!all.length) return;
-      const bets = all.filter(b => b.checked);
-      document.querySelectorAll('.simCountLabel').forEach(el => { el.textContent = `${bets.length}点購入／全${all.length}点`; });
+      const cb = document.getElementById('noBuyCheck');
+      if (cb) cb.checked = !!appState.noBuy;
+      if (!all.length) { if (appState.noBuy) appState.simStakes = []; return; }
+      const bets = appState.noBuy ? [] : all.filter(b => b.checked);
+      document.querySelectorAll('.simCountLabel').forEach(el => { el.textContent = appState.noBuy ? `買わない（見送り）／全${all.length}点` : `${bets.length}点購入／全${all.length}点`; });
       if (!bets.length) {
         appState.simStakes = [];
         document.getElementById('synthOddsBadge').innerHTML = '合成オッズ: <span class="font-bold text-slate-400">-</span>';
@@ -3535,7 +3556,8 @@ ${d.refLines.join('\n') || '（なし）'}`;
         reports: { ...appState.reports },
         lockedPhase1Summary: appState.lockedPhase1Summary,
         simBets: appState.simBets,
-        simStakes: appState.simStakes
+        simStakes: appState.simStakes,
+        noBuy: !!appState.noBuy
       };
       appState.raceImages[id] = appState.images;
       persistRaces();
@@ -3566,6 +3588,8 @@ ${d.refLines.join('\n') || '（なし）'}`;
       appState.lockedPhase1Summary = r.lockedPhase1Summary || null;
       appState.simBets = r.simBets || [];
       appState.simStakes = r.simStakes || [];
+      appState.noBuy = !!r.noBuy;
+      { const cb = document.getElementById('noBuyCheck'); if (cb) cb.checked = appState.noBuy; }
       appState.images = appState.raceImages[id] || { 1: [], 2: [], 3: [] };
       document.getElementById('stadiumSelect').value = r.stadium || '';
       document.getElementById('raceNumSelect').value = r.raceNum || '';
@@ -3634,7 +3658,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.07-2';
+    const APP_VERSION = '2026.12.07-3';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
