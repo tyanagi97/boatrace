@@ -2870,11 +2870,20 @@ ${d.refLines.join('\n') || '（なし）'}`;
       const hIds = new Set(hist.map(r => r.id));
       const addH = (d.history || []).filter(r => r && r.id && !hIds.has(r.id));
       saveHistory([...hist, ...addH].sort((a, b) => String(a.date).localeCompare(String(b.date))));
-      // 参考レース
+      // 参考レース：IDが同じものは今のデータを優先。同じ日付・場・Rは取り込む側で上書き（重複させない）
       const refs = loadRefs();
       const fIds = new Set(refs.map(r => r.id));
-      const addF = (d.refs || []).filter(r => r && r.id && !fIds.has(r.id));
-      saveRefs([...refs, ...addF]);
+      const refKey = (r) => (r.venue && r.venue !== '不明' && r.raceNum) ? `${r.date}|${r.venue}|${r.raceNum}` : '';
+      let addF = 0;
+      (d.refs || []).forEach(r => {
+        if (!r || !r.id || fIds.has(r.id)) return;
+        const k = refKey(r);
+        const idx = k ? refs.findIndex(x => refKey(x) === k) : -1;
+        if (idx >= 0) refs[idx] = { ...r, id: refs[idx].id };
+        else { refs.push(r); addF++; }
+        fIds.add(r.id);
+      });
+      saveRefs(refs);
       // 進行中レース
       let addR = 0;
       Object.values(d.races || {}).forEach(r => { if (r && r.id && !appState.races[r.id]) { appState.races[r.id] = r; addR++; } });
@@ -2903,7 +2912,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
       updateSettingsUI();
       renderStats();
       document.getElementById('backupText').value = '';
-      showToast(`復元しました（履歴${addH.length}件・参考レース${addF.length}件・進行中レース${addR}件を追加）`, 'success');
+      showToast(`復元しました（履歴${addH.length}件・参考レース${addF}件・進行中レース${addR}件を追加）`, 'success');
     }
 
     function restoreFromText() {
@@ -3658,7 +3667,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.07-3';
+    const APP_VERSION = '2026.12.07-4';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
