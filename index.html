@@ -2151,7 +2151,10 @@ ${fill(pr.p3)}`;
           exTop: oneDigit(res.exTop), exTopFinish: oneDigit(res.exTopFinish),
           stTop: oneDigit(res.stTop), stTopFinish: oneDigit(res.stTopFinish),
           upset1: upsetNum(appState.reports[1]), upset2: upsetNum(p2),
-          noBuy: !!appState.noBuy
+          noBuy: !!appState.noBuy,
+          // AIが出した的中率・オッズ（答え合わせ用）
+          aiProbs: p2 ? (p2.bets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : [],
+          anaProbs: p2 ? (p2.anaBets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : []
         }
       };
       const list = loadHistory().filter(r => r.id !== rec.id);
@@ -2174,6 +2177,92 @@ ${fill(pr.p3)}`;
         <p class="text-[11px] text-slate-400">実際の購入額と違うときは、履歴画面で直せます。</p>
         <button onclick="openModal('statsModal')" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-extrabold">📊 履歴・回収率を見る</button>`;
       document.getElementById('reportContainer').appendChild(box);
+    }
+
+    const probNum = (v) => { const n = parseFloat(String(v ?? '').replace(/[^\d.]/g, '')); return isFinite(n) && n > 0 && n <= 100 ? n : null; };
+    const oddsNum = (v) => { const n = Number(v); return isFinite(n) && n > 0 ? n : null; };
+
+    // AIの答え合わせ（的中率・荒れ度・見送り）
+    function aiCheckHtml(list) {
+      const pc = (a, b) => b ? Math.round(a / b * 100) : 0;
+      const row = (cells, cls = '') => `<tr class="${cls}">${cells.map((c, i) => `<td class="py-1.5 px-2 ${i ? 'text-right' : 'font-sans font-bold text-white'}">${c}</td>`).join('')}</tr>`;
+      const head = (cells) => `<thead><tr class="bg-navy-950 text-slate-400">${cells.map((c, i) => `<th class="py-1.5 px-2 ${i ? 'text-right' : 'text-left font-sans'}">${c}</th>`).join('')}</tr></thead>`;
+      const table = (h, rows) => `<div class="table-wrap rounded-xl border border-slate-800"><table class="w-full text-xs font-mono">${head(h)}<tbody class="divide-y divide-slate-800">${rows.join('')}</tbody></table></div>`;
+      const note = (t) => `<p class="text-[11px] text-slate-400 leading-relaxed">${t}</p>`;
+      const parts = [];
+
+      // 1. 的中率：AIが出した的中率と、実際に当たった割合（本線の買い目1つずつ）
+      const bets = [];
+      list.forEach(r => ((r.review || {}).aiProbs || []).forEach(b => { if (b.p != null) bets.push({ p: b.p, hit: b.c === r.result }); }));
+      const races = list.filter(r => ((r.review || {}).aiProbs || []).some(b => b.p != null));
+      let s1 = `<div class="font-bold text-slate-200">① AIの的中率は正しい？（本線の買い目）</div>`;
+      if (!bets.length) {
+        s1 += note('まだ記録がありません。今日から、結果検証まで進めたレースで記録されます（それより前の記録には的中率が残っていません）。');
+      } else {
+        const bands = [[0, 3, '3%未満'], [3, 6, '3〜6%'], [6, 10, '6〜10%'], [10, 20, '10〜20%'], [20, 101, '20%以上']];
+        const rows = bands.map(([lo, hi, lab]) => {
+          const g = bets.filter(b => b.p >= lo && b.p < hi); if (!g.length) return '';
+          const avg = g.reduce((a, b) => a + b.p, 0) / g.length, act = pc(g.filter(b => b.hit).length, g.length);
+          return row([lab, g.length, `${avg.toFixed(1)}%`, `${act}%`]);
+        }).filter(Boolean);
+        const exp = races.reduce((a, r) => a + r.review.aiProbs.reduce((x, b) => x + (b.p || 0), 0), 0) / 100;
+        const act = races.filter(r => r.review.aiProbs.some(b => b.c === r.result)).length;
+        const ratio = exp ? act / exp : 0;
+        const verdict = races.length < 30 ? `まだ${races.length}レースなので参考程度です（30レースで判断できます）。`
+          : ratio < 0.8 ? `⚠️ 実際の的中はAIの見込みの${Math.round(ratio * 100)}%です。AIは的中率を高く見すぎています。期待値の配分も甘くなっています。`
+          : ratio > 1.25 ? `実際の的中はAIの見込みの${Math.round(ratio * 100)}%で、AIは控えめに見ています。`
+          : `実際の的中はAIの見込みの${Math.round(ratio * 100)}%で、ほぼ見込みどおりです。`;
+        s1 += table(['AIの的中率', '目の数', '平均', '実際'], rows)
+          + note(`${races.length}レースで、AIの見込みでは合計${exp.toFixed(1)}回当たるはずが、実際は${act}回。${verdict}`);
+      }
+      parts.push(s1);
+
+      // 2. 荒れ度：見込みと実際の万舟率
+      const up = list.map(r => ({ u: (r.review || {}).upset2 ?? (r.review || {}).upset1, man: r.payoutPer100 >= 10000 })).filter(x => x.u != null);
+      let s2 = `<div class="font-bold text-slate-200">② 荒れ度は当たっている？（万舟＝100倍以上）</div>`;
+      if (!up.length) s2 += note('まだ記録がありません。');
+      else {
+        const bands = [[0, 15, '堅い（15%未満）'], [15, 30, '普通（15〜30%）'], [30, 50, '荒れ気味（30〜50%）'], [50, 101, '大荒れ（50%以上）']];
+        const rows = bands.map(([lo, hi, lab]) => {
+          const g = up.filter(x => x.u >= lo && x.u < hi); if (!g.length) return '';
+          return row([lab, g.length, `${Math.round(g.reduce((a, x) => a + x.u, 0) / g.length)}%`, `${pc(g.filter(x => x.man).length, g.length)}%`]);
+        }).filter(Boolean);
+        s2 += table(['荒れ度', '件数', '見込み', '実際の万舟'], rows)
+          + note(up.length < 30 ? `まだ${up.length}レースなので参考程度です。` : '見込みと実際が近いほど、荒れ度の数字は当てになります。');
+      }
+      parts.push(s2);
+
+      // 3. 見送ったレース：AIの本線を100円ずつ買っていたら
+      const skipped = list.filter(r => r.stake === 0 && ((r.review || {}).aiBets || []).length);
+      const bought = list.filter(r => r.stake > 0);
+      let s3 = `<div class="font-bold text-slate-200">③ 見送りは正しかった？</div>`;
+      if (!skipped.length) s3 += note('見送ったレースの記録はまだありません。');
+      else {
+        let st = 0, rt = 0, hit = 0;
+        skipped.forEach(r => { const n = r.review.aiBets.length; st += n * 100; if (r.review.aiBets.includes(r.result)) { hit++; rt += r.payoutPer100; } });
+        const bst = bought.reduce((a, r) => a + r.stake, 0), brt = bought.reduce((a, r) => a + r.ret, 0);
+        const sroi = pc(rt, st);
+        s3 += table(['', '件数', '的中', '回収率'], [
+          row(['見送ったレース（仮に買った場合）', skipped.length, hit, `<span class="${sroi >= 100 ? 'text-emerald-300' : 'text-rose-400'}">${sroi}%</span>`]),
+          bought.length ? row(['実際に買ったレース', bought.length, bought.filter(r => r.hit).length, `${pc(brt, bst)}%`]) : ''
+        ].filter(Boolean)) + note(`見送ったレースでAIの本線を100円ずつ買っていたら、${yen(st)}使って${yen(rt)}戻り、収支${rt - st >= 0 ? '+' : ''}${yen(rt - st)}でした。${skipped.length < 10 ? 'まだ件数が少ないので参考程度です。' : sroi >= 100 ? '見送りで逃したレースのほうが成績が良いので、見送りが多すぎるかもしれません。' : '見送りで損を避けられています。'}`);
+      }
+      parts.push(s3);
+
+      return `<details class="rounded-xl bg-navy-950/90 border border-sky-500/30 p-3 space-y-2" ${appState.aiCheckOpen ? 'open' : ''} ontoggle="appState.aiCheckOpen=this.open">
+        <summary class="font-extrabold text-sky-300 cursor-pointer">🎯 AIの答え合わせ</summary>
+        <div class="space-y-3 pt-2">${parts.join('')}</div></details>`;
+    }
+
+    // 改善分析に渡す答え合わせの一行
+    function calibLine(hist) {
+      const races = hist.filter(r => ((r.review || {}).aiProbs || []).some(b => b.p != null));
+      if (!races.length) return '';
+      const exp = races.reduce((a, r) => a + r.review.aiProbs.reduce((x, b) => x + (b.p || 0), 0), 0) / 100;
+      const act = races.filter(r => r.review.aiProbs.some(b => b.c === r.result)).length;
+      const up = hist.map(r => ({ u: (r.review || {}).upset2 ?? (r.review || {}).upset1, man: r.payoutPer100 >= 10000 })).filter(x => x.u != null);
+      const upTxt = up.length ? `／荒れ度の平均${Math.round(up.reduce((a, x) => a + x.u, 0) / up.length)}%に対し実際の万舟${Math.round(up.filter(x => x.man).length / up.length * 100)}%（${up.length}件）` : '';
+      return `AIの的中率の答え合わせ：${races.length}レースで、本線のprob合計から見込まれる的中${exp.toFixed(1)}回に対し実際${act}回（${exp ? Math.round(act / exp * 100) : 0}%）${upTxt}。見込みより実際が少なければprobを控えめにするよう直す`;
     }
 
     function setStatsVenue(v) {
@@ -2257,6 +2346,7 @@ ${fill(pr.p3)}`;
           <div class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800"><div class="text-[10px] text-slate-400">的中率</div><div class="font-mono font-bold text-white text-sm">${hitRate.toFixed(1)}%（${hits}/${bought.length}）</div></div>
           <div class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800"><div class="text-[10px] text-slate-400">記録レース / 見送り</div><div class="font-mono font-bold text-white text-sm">${list.length} / ${list.length - bought.length}</div></div>
         </div>
+        ${aiCheckHtml(list)}
         ${Object.keys(groups).length ? `
         <div class="table-wrap rounded-xl border border-slate-800">
           <table class="w-full text-xs font-mono">
@@ -2660,7 +2750,7 @@ ${text || '（なし）'}`;
           refs.length ? `参考レースの決まり手：${techAgg}` : '',
           refByCond ? `参考レースの条件別：\n${refByCond}` : '',
           refs.length ? `参考レースの場別：\n${refByVenue}` : '',
-          exStat, stStat
+          exStat, stStat, calibLine(hist)
         ].filter(Boolean).join('\n'),
         lines, refLines
       };
@@ -3891,7 +3981,7 @@ ${refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.08-2';
+    const APP_VERSION = '2026.12.08-3';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
