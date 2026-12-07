@@ -376,6 +376,25 @@
           <span class="text-xs sm:text-sm font-bold text-slate-200">🚫 このレースは買わない（見送りとして記録）</span>
         </label>
 
+        <!-- 買い目を絞る（アプリ内で並べ替えるだけ・AIには聞き直さない） -->
+        <div class="rounded-xl bg-navy-950/80 border border-sky-500/30 px-3 py-2.5 space-y-2">
+          <div class="text-xs font-bold text-sky-300">✂️ 本線の買い目をさらに絞る</div>
+          <div class="flex items-center gap-1.5">
+            <input type="number" id="narrowN" min="1" max="20" step="1" inputmode="numeric"
+              class="w-16 shrink-0 rounded-lg bg-navy-900 border border-slate-700 text-white font-mono font-bold text-base text-center px-1 py-1.5 focus:outline-none focus:border-sky-400">
+            <span class="text-xs text-slate-300 shrink-0">点に</span>
+            <div class="grid grid-cols-2 gap-1 flex-1 bg-navy-900 p-0.5 rounded-lg border border-slate-700">
+              <button onclick="setNarrowOrder('prob')" id="narrow-prob" class="py-1 rounded-md text-[11px] font-bold">当たりやすさ順</button>
+              <button onclick="setNarrowOrder('ev')" id="narrow-ev" class="py-1 rounded-md text-[11px] font-bold">期待値順</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="narrowBets()" class="py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-extrabold">✂️ 絞る</button>
+            <button onclick="undoNarrow()" id="narrowUndoBtn" class="py-2 rounded-lg bg-navy-800 border border-slate-600 text-slate-200 text-xs font-bold disabled:opacity-40" disabled>↩ 絞る前に戻す</button>
+          </div>
+          <p id="narrowInfo" class="text-[10px] text-slate-400 leading-relaxed">当たりやすさ順＝AIの的中率が高い目を残す（外れにくい）。期待値順＝的中率×オッズが高い目を残す（配当重視）。穴目のチェックは変えません。</p>
+        </div>
+
         <!-- 総予算＆配分モード切り替え -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -3586,6 +3605,9 @@ ${refLines.join('\n') || '（なし）'}`;
       const mainCombos = new Set(bets.map(b => b.combo));
       appState.simBets = [...bets.map(b => mk(b, false)), ...anaBets.filter(b => !mainCombos.has(b.combo)).map(b => mk(b, true))];
       document.getElementById('simBudget').value = document.getElementById('budgetInput').value || 6000;
+      appState.narrowPrev = null;
+      const nEl = document.getElementById('narrowN'); if (nEl) nEl.value = '';
+      syncNarrowUI();
       recalcSimulation();
     }
 
@@ -3621,6 +3643,55 @@ ${refLines.join('\n') || '（なし）'}`;
       appState.simBets[index].checked = checked;
       recalcSimulation();
       saveCurrentRace();
+    }
+
+    // 買い目を絞る：本線の目を並べ替えて上位N点だけ「買」にする（AIには聞き直さない）
+    function setNarrowOrder(o) {
+      appState.narrowOrder = o;
+      ['prob', 'ev'].forEach(k => {
+        document.getElementById(`narrow-${k}`).className = `py-1 rounded-md text-[11px] font-bold ${k === o ? 'bg-sky-600 text-white' : 'text-slate-400'}`;
+      });
+    }
+
+    function syncNarrowUI() {
+      const main = (appState.simBets || []).filter(b => !b.ana);
+      const el = document.getElementById('narrowN');
+      if (el && !el.value) el.value = Math.max(1, Math.min(main.filter(b => b.checked).length || main.length, main.length) - 1) || 1;
+      setNarrowOrder(appState.narrowOrder || 'prob');
+      const ub = document.getElementById('narrowUndoBtn');
+      if (ub) ub.disabled = !appState.narrowPrev;
+    }
+
+    function narrowBets() {
+      const main = (appState.simBets || []).filter(b => !b.ana);
+      if (!main.length) { showToast('絞る買い目がありません', 'warn'); return; }
+      const n = parseInt(document.getElementById('narrowN').value, 10);
+      if (!(n >= 1)) { showToast('点数を入れてください', 'warn'); return; }
+      if (n >= main.length) { showToast(`本線は${main.length}点なので、これ以上は増やせません`, 'warn'); return; }
+      const order = appState.narrowOrder || 'prob';
+      const score = (b) => order === 'ev' ? (b.prob / 100) * b.odds : b.prob;
+      if (!appState.narrowPrev) appState.narrowPrev = appState.simBets.map(b => b.checked); // 何回絞っても、最初の状態に戻せるように
+      const keep = new Set(main.slice().sort((a, b) => score(b) - score(a) || a.odds - b.odds).slice(0, n));
+      main.forEach(b => { b.checked = keep.has(b); });
+      if (appState.noBuy) appState.noBuy = false;
+      recalcSimulation();
+      saveCurrentRace();
+      document.getElementById('narrowUndoBtn').disabled = false;
+      const kept = main.filter(b => b.checked);
+      const sumP = kept.reduce((a, b) => a + b.prob, 0);
+      document.getElementById('narrowInfo').innerHTML = `${order === 'ev' ? '期待値順' : '当たりやすさ順'}で${n}点に絞りました：<b class="text-white font-mono">${kept.map(b => b.combo).join(' ')}</b>（AIの的中率の合計 約${Math.round(sumP)}%）`;
+      showToast(`${n}点に絞りました`, 'success');
+    }
+
+    function undoNarrow() {
+      const prev = appState.narrowPrev;
+      if (!prev || prev.length !== appState.simBets.length) { showToast('戻せる状態がありません', 'warn'); return; }
+      appState.simBets.forEach((b, i) => { b.checked = prev[i]; });
+      appState.narrowPrev = null;
+      recalcSimulation();
+      saveCurrentRace();
+      document.getElementById('narrowUndoBtn').disabled = true;
+      document.getElementById('narrowInfo').textContent = '絞る前のチェックに戻しました。';
     }
 
     // 「買わない」チェック：オンなら購入0円・見送りとして記録する
@@ -3913,6 +3984,8 @@ ${refLines.join('\n') || '（なし）'}`;
       appState.simStakes = r.simStakes || [];
       appState.noBuy = !!r.noBuy;
       { const cb = document.getElementById('noBuyCheck'); if (cb) cb.checked = appState.noBuy; }
+      appState.narrowPrev = null;
+      { const nEl = document.getElementById('narrowN'); if (nEl) nEl.value = ''; syncNarrowUI(); }
       appState.images = appState.raceImages[id] || { 1: [], 2: [], 3: [] };
       document.getElementById('stadiumSelect').value = r.stadium || '';
       document.getElementById('raceNumSelect').value = r.raceNum || '';
@@ -3981,7 +4054,7 @@ ${refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.08-3';
+    const APP_VERSION = '2026.12.08-4';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
