@@ -303,7 +303,7 @@
           </label>
           <label class="text-[11px] font-bold text-slate-400">今回の穴目
             <select id="raceAnaSelect" onchange="onRaceOptChange()" class="w-full mt-0.5 rounded-xl bg-navy-900 border border-slate-700 text-white text-base sm:text-sm px-2 py-2">
-              <option value="">おまかせ（1〜6点）</option>
+              <option value="">おまかせ（0〜6点）</option>
               <option value="0">出さない</option>
               <option value="1">1点まで</option>
               <option value="2">2点まで</option>
@@ -930,7 +930,7 @@
       const n = parseInt(raceOpt('points'), 10);
       return n >= 1 && n <= 20 ? n : appState.maxPoints;
     }
-    // 今回の穴目の最大点数（''＝おまかせ1〜6点、'0'＝出さない）
+    // 今回の穴目の最大点数（''＝おまかせ0〜6点、'0'＝出さない）
     function effAnaMax() {
       const v = raceOpt('ana');
       return v === '' ? 6 : Math.max(0, Math.min(6, parseInt(v, 10) || 0));
@@ -1430,6 +1430,19 @@
     // 5. AI分析（プロンプト・出力形式・実行）
     // =========================================================================
     // 荒れ度（万舟になる見込み%）の表示。数値がない古い結果では何も出さない
+    // 穴目のふるい（アプリ側の安全網）：的中率1%未満・実オッズ300倍超は外す
+    function filterAnaBets(d) {
+      if (!d || !Array.isArray(d.anaBets)) return;
+      const before = d.anaBets.length;
+      d.anaBets = d.anaBets.filter(b => {
+        const p = Number(b.prob), o = Number(b.actualOdds);
+        if (isFinite(p) && p < 1) return false;
+        if (b.actualOdds != null && isFinite(o) && o > 300) return false;
+        return true;
+      });
+      d.anaDropped = before - d.anaBets.length;
+    }
+
     function upsetNum(d) {
       const v = d ? Number(d.upsetPct) : NaN;
       return (d && d.upsetPct !== undefined && d.upsetPct !== null && d.upsetPct !== '' && isFinite(v)) ? Math.round(v) : null;
@@ -1697,8 +1710,11 @@ ${fill(pr.p2)}
 
 ${effAnaMax() === 0 ? `【穴狙い】
 ・今回は資金の都合で穴狙いは出さない。anaBetsは空の配列 [] にする。` : `【穴狙い（別枠・毎回必ず出す）】
-・betsとは別に、配当妙味のある穴目を最大${effAnaMax()}点（最低1点）anaBets に入れる（betsと重複させない。点数はbetsの最大点数に含めない）。
-・人気薄の艇が1着・2着に絡む展開など、起こりうる根拠がある目を選ぶ。noteに狙う理由を簡潔に書く。
+・betsとは別に、配当妙味のある穴目を最大${effAnaMax()}点 anaBets に入れる（betsと重複させない。点数はbetsの最大点数に含めない）。
+・条件に合う目が無ければ0点（空の配列 []）でよい。無理に出さない。
+・選んでよいのは「展示・ST・機力・進入などに、その展開が起こる具体的な根拠がある目」だけ。noteに根拠を簡潔に書く。
+・オッズが高いという理由だけで選ばない。オッズ表で一番不人気の目や高配当順の上位の目（大外の艇が1・2着に来る目など）は、強い根拠が無い限り選ばない。
+・probは控えめに見積もる。オッズから見た市場の確率（約75÷オッズ％）の2倍を超える値にしない。probが1%未満の目は選ばない。実オッズ300倍を超える目は選ばない。
 ・prob・breakEvenOdds・actualOddsの書き方はbetsと同じ。`}`;
       }
       return `${head}
@@ -1775,6 +1791,7 @@ ${fill(pr.p3)}`;
 
       try {
         const parsed = await geminiJson(buildPrompt(phase), imgs, getResponseSchema(phase));
+        if (phase === 2) filterAnaBets(parsed);
         appState.reports[phase] = parsed;
 
         // フェーズ1ならロック保存
@@ -2671,7 +2688,7 @@ ${text || '（なし）'}`;
 ・同じ傾向が3レース以上で見られるものだけを根拠にする。1〜2件の外れに合わせて直さない。データが少ないときは無理に変えず、ほぼそのまま返す。
 ・修正は最小限にする。既存のルールと矛盾するルールを足さず、その行を書き換える。全体の長さは今の1.3倍以内。
 ・「provisionalSummary」「bets」「S/A/B/C」など英語の項目名・記号・{点数} の表記はそのまま残す。
-・アプリ側で固定で指示している内容（貼り付けテキストの読み方、進入と枠の区別、穴狙い1〜6点を別枠で出すこと、最大点数）はプロンプトに書かない。
+・アプリ側で固定で指示している内容（貼り付けテキストの読み方、進入と枠の区別、穴狙い0〜6点を別枠で出すこと、最大点数）はプロンプトに書かない。
 ・common／p1／p2／p3 には修正後の全文を入れる（変えない部分も含めて全文）。変更しない欄は現在の文をそのまま入れる。
 ・findings には「何が問題か」「根拠になった結果（件数や例）」「どう直したか」を入れる。changeNotes には変更点を短く箇条書きで。
 ・回収率の改善を最優先にする。的中率だけを上げるために点数を増やしすぎない。
@@ -3104,6 +3121,8 @@ ${d.refLines.join('\n') || '（なし）'}`;
           </div>
 
           <!-- 穴狙い（別枠） -->
+          ${data.anaDropped ? `<p class="text-[11px] text-amber-300/80">※ 的中率1%未満・300倍超の穴目${data.anaDropped}点は、アプリが外しました。</p>` : ''}
+          ${(data.anaBets || []).length === 0 && effAnaMax() > 0 ? `<p class="text-[11px] text-slate-400">🎯 穴狙い：根拠のある穴目がないため、今回は0点です。</p>` : ''}
           ${(data.anaBets || []).length && effAnaMax() > 0 ? `
           <div class="space-y-1.5">
             <h4 class="font-extrabold text-amber-300 text-xs sm:text-sm">🎯 穴狙い（別枠・${Math.min(effAnaMax(), (data.anaBets || []).length)}点）</h4>
@@ -3615,7 +3634,7 @@ ${d.refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.07-1';
+    const APP_VERSION = '2026.12.07-2';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
