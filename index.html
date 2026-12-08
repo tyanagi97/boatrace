@@ -2203,6 +2203,36 @@ ${fill(pr.p3)}`;
       document.getElementById('reportContainer').appendChild(box);
     }
 
+    // 妙味（AIの的中率とオッズの差）：オッズから見た確率＝75÷オッズ（払戻率75%）
+    function gapInfo(bet) {
+      const o = Number(bet.actualOdds), p = Number(bet.prob);
+      if (!(o > 0) || !(p > 0)) return null;
+      const mp = 75 / o, r = p / mp;
+      const lv = r >= 1.3 ? 'good' : (r <= 0.8 ? 'bad' : 'even');
+      return { mp, r, lv };
+    }
+    function gapBadge(bet) {
+      const g = gapInfo(bet); if (!g) return '';
+      const st = { good: ['bg-emerald-700/70 text-emerald-100', '妙味あり'], bad: ['bg-rose-800/70 text-rose-100', '売れすぎ'], even: ['bg-slate-700 text-slate-200', 'ほぼ妥当'] }[g.lv];
+      return `<span class="inline-block px-1.5 py-0.5 mr-1 rounded ${st[0]} text-[10px] font-bold">${st[1]}</span><span class="text-[10px] text-slate-400 font-mono mr-1">オッズの見立て${g.mp < 1 ? g.mp.toFixed(1) : Math.round(g.mp * 10) / 10}%→AI${bet.prob}%</span>`;
+    }
+    function gapSummaryHtml(data) {
+      const bets = (data.bets || []).slice(0, effMax());
+      const withOdds = bets.filter(b => gapInfo(b));
+      if (!withOdds.length) return `<div class="rounded-xl bg-navy-950/70 border border-slate-800 p-2.5 text-[11px] text-slate-400">💹 妙味チェック：オッズが入っていないので判定できません（展示後にオッズの画像か表を入れると出ます）。</div>`;
+      const good = withOdds.filter(b => gapInfo(b).lv === 'good'), bad = withOdds.filter(b => gapInfo(b).lv === 'bad');
+      const msg = good.length >= Math.ceil(withOdds.length / 2) ? '買い目の多くが、オッズよりAIの見立ての方が高い（妙味のあるレース）'
+        : bad.length >= Math.ceil(withOdds.length / 2) ? '買い目の多くが売れすぎで、当たっても割に合わない可能性（見送りや点数を絞る候補）'
+        : '妙味のある目と売れすぎの目が混ざっています';
+      return `<div class="rounded-xl bg-navy-950/70 border border-sky-500/30 p-2.5 space-y-1 text-[11px]">
+        <div class="font-extrabold text-sky-300">💹 妙味チェック（本線${withOdds.length}点）：妙味あり${good.length}点・売れすぎ${bad.length}点</div>
+        <p class="text-slate-200">${msg}</p>
+        ${good.length ? `<p class="text-emerald-300 font-mono">妙味あり：${good.map(b => b.combo).join(' ')}</p>` : ''}
+        ${bad.length ? `<p class="text-rose-300 font-mono">売れすぎ：${bad.map(b => b.combo).join(' ')}</p>` : ''}
+        <p class="text-slate-500">オッズの見立て＝75÷オッズ。AIの的中率がこれの1.3倍以上なら妙味あり、0.8倍以下なら売れすぎ。AIの的中率が正しい前提なので、「AIの答え合わせ」で確かめながら使ってください。</p>
+      </div>`;
+    }
+
     const probNum = (v) => { const n = parseFloat(String(v ?? '').replace(/[^\d.]/g, '')); return isFinite(n) && n > 0 && n <= 100 ? n : null; };
     const oddsNum = (v) => { const n = Number(v); return isFinite(n) && n > 0 ? n : null; };
 
@@ -3471,7 +3501,7 @@ ${refLines.join('\n') || '（なし）'}`;
                         <td class="pt-2 px-1.5 text-right ${evColor}">${evVal}</td>
                       </tr>
                       <tr class="!border-t-0">
-                        <td colspan="5" class="pb-2 pt-1 px-2 font-sans text-[11px] text-slate-300 leading-snug">${escapeHtml(bet.note)}</td>
+                        <td colspan="5" class="pb-2 pt-1 px-2 font-sans text-[11px] text-slate-300 leading-snug">${gapBadge(bet)}${escapeHtml(bet.note)}</td>
                       </tr>
                     `;
                   }).join('')}
@@ -3479,6 +3509,8 @@ ${refLines.join('\n') || '（なし）'}`;
               </table>
             </div>
           </div>
+
+          ${gapSummaryHtml(data)}
 
           <!-- 穴狙い（別枠） -->
           ${data.anaDropped ? `<p class="text-[11px] text-amber-300/80">※ 的中率1%未満・300倍超の穴目${data.anaDropped}点は、アプリが外しました。</p>` : ''}
@@ -3510,7 +3542,7 @@ ${refLines.join('\n') || '（なし）'}`;
                         <td class="pt-2 px-1.5 text-right text-slate-200">${evVal}</td>
                       </tr>
                       <tr class="!border-t-0">
-                        <td colspan="5" class="pb-2 pt-1 px-2 font-sans text-[11px] text-amber-100/80 leading-snug">${escapeHtml(bet.note)}</td>
+                        <td colspan="5" class="pb-2 pt-1 px-2 font-sans text-[11px] text-amber-100/80 leading-snug">${gapBadge(bet)}${escapeHtml(bet.note)}</td>
                       </tr>`;
                   }).join('')}
                 </tbody>
@@ -4062,7 +4094,7 @@ ${refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.08-5';
+    const APP_VERSION = '2026.12.08-6';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
