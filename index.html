@@ -1468,6 +1468,38 @@
     // =========================================================================
     // 荒れ度（万舟になる見込み%）の表示。数値がない古い結果では何も出さない
     // 穴目のふるい（アプリ側の安全網）：的中率1%未満・実オッズ300倍超は外す
+    // 確率の単位をそろえる：AIが「12%」を 0.12 のような小数で返したときは%に直す
+    // 本線（bets）が全部1以下なら小数とみなし、本線・穴・合成的中率をまとめて100倍する（穴だけでは判断しない）
+    function scaleProbs(arr, key) {
+      (arr || []).forEach(b => { const n = probNum(b[key]); if (n != null) b[key] = Math.round(n * 1000) / 10; });
+    }
+    function looksFraction(arr, key) {
+      const v = (arr || []).map(b => probNum(b[key])).filter(n => n != null);
+      return v.length > 0 && v.every(n => n <= 1);
+    }
+    function normProbUnits(d) {
+      if (!d) return false;
+      let changed = false;
+      if (looksFraction(d.bets, 'prob')) {
+        scaleProbs(d.bets, 'prob'); scaleProbs(d.anaBets, 'prob'); changed = true;
+        const sp = probNum(d.syntheticProb);
+        if (sp != null && sp <= 1) d.syntheticProb = Math.round(sp * 1000) / 10;
+      }
+      // シナリオの確率（合計はおよそ100のはず）
+      if (looksFraction(d.scenarios, 'prob')) {
+        const sum = d.scenarios.reduce((a, x) => a + (probNum(x.prob) || 0), 0);
+        if (sum <= 1.05) { scaleProbs(d.scenarios, 'prob'); changed = true; }
+      }
+      return changed;
+    }
+    // 記録済みのデータ（review.aiProbs / anaProbs）も同じ考え方で直す
+    function normRecProbs(r) {
+      const rv = r && r.review;
+      if (!rv || !looksFraction(rv.aiProbs, 'p')) return false;
+      scaleProbs(rv.aiProbs, 'p'); scaleProbs(rv.anaProbs, 'p');
+      return true;
+    }
+
     function filterAnaBets(d) {
       if (!d || !Array.isArray(d.anaBets)) return;
       const before = d.anaBets.length;
@@ -1723,6 +1755,7 @@ ${venueDataText(promptVenue(phase))}
 
 【確率の付け方（固定）】
 ・probやシナリオの確率は控えめで現実的な値にする。全国の1号艇1着率は約55%が目安。
+・prob（シナリオ・買い目・穴目すべて）は%の数字で書く。12%なら 12 と書き、0.12 とは書かない。
 ・場の実績データや場ごとの追記で調整するときも、全国の目安から±10ポイント程度までにとどめる（例：1号艇の1着率を45〜65%の範囲で見る）。当日の展示・進入・ST・機力の差がはっきりしているときだけ、それ以上動かしてよい。
 ・フェーズ1ではvenueBiasMemoに、フェーズ2ではprePostShiftに、根拠にした場の数字を一言書く。
 ${venueNoteBlock(promptVenue(phase))}
@@ -1840,6 +1873,7 @@ ${fill(pr.p3)}`;
 
       try {
         const parsed = await geminiJson(buildPrompt(phase), imgs, getResponseSchema(phase));
+        normProbUnits(parsed);
         if (phase === 2) filterAnaBets(parsed);
         appState.reports[phase] = parsed;
 
@@ -2129,7 +2163,10 @@ ${fill(pr.p3)}`;
     // 5-2. 投票履歴・回収率（この端末に保存）
     // =========================================================================
     function loadHistory() {
-      try { return JSON.parse(localStorage.getItem('br_history') || '[]') || []; } catch (e) { return []; }
+      let list;
+      try { list = JSON.parse(localStorage.getItem('br_history') || '[]') || []; } catch (e) { return []; }
+      list.forEach(normRecProbs); // 0.12 のような小数で残った的中率を%に直す（表示・集計用）
+      return list;
     }
     function saveHistory(list) {
       try { localStorage.setItem('br_history', JSON.stringify(list.slice(-1000))); }
@@ -2241,6 +2278,7 @@ ${fill(pr.p3)}`;
           <div class="bg-navy-900 rounded-lg p-2"><div class="text-[10px] text-slate-400">払戻</div><div class="font-mono font-bold ${rec.ret > 0 ? 'text-emerald-300' : 'text-slate-300'}">${yen(rec.ret)}</div></div>
           <div class="bg-navy-900 rounded-lg p-2"><div class="text-[10px] text-slate-400">収支</div><div class="font-mono font-bold ${rec.ret - rec.stake >= 0 ? 'text-emerald-300' : 'text-rose-400'}">${rec.ret - rec.stake >= 0 ? '+' : ''}${yen(rec.ret - rec.stake)}</div></div>
         </div>
+        ${(() => { const d = refDiff(rec, refIndex()); return d ? `<div class="rounded-lg bg-amber-950/40 border border-amber-500/40 p-2 text-[11px] text-amber-300">⚠️ 参考レースの結果（${escapeHtml(d.result)}・払戻${d.pay ? yen(d.pay) : '-'}）と違います。結果画面の読み違いかもしれません。履歴画面で合わせられます。</div>` : ''; })()}
         <p class="text-[11px] text-slate-400">実際の購入額と違うときは、履歴画面で直せます。</p>
         <button onclick="openModal('statsModal')" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-extrabold">📊 履歴・回収率を見る</button>`;
       document.getElementById('reportContainer').appendChild(box);
@@ -2276,7 +2314,7 @@ ${fill(pr.p3)}`;
       </div>`;
     }
 
-    const probNum = (v) => { const n = parseFloat(String(v ?? '').replace(/[^\d.]/g, '')); return isFinite(n) && n > 0 && n <= 100 ? n : null; };
+    function probNum(v) { const n = parseFloat(String(v ?? '').replace(/[^\d.]/g, '')); return isFinite(n) && n > 0 && n <= 100 ? n : null; }
     const oddsNum = (v) => { const n = Number(v); return isFinite(n) && n > 0 ? n : null; };
 
     // AIの答え合わせ（的中率・荒れ度・見送り）
@@ -2380,6 +2418,7 @@ ${fill(pr.p3)}`;
         document.getElementById(`range-${r}`).className = `py-2 rounded-lg text-xs font-bold ${r === range ? 'bg-emerald-600 text-white' : 'text-slate-400'}`;
       });
       const today = localDate();
+      const refIdx = refIndex();
       const all = loadHistory();
       const inRange = all.filter(r => range === 'all' || (range === 'today' ? r.date === today : r.date.slice(0, 7) === today.slice(0, 7)));
 
@@ -2443,6 +2482,14 @@ ${fill(pr.p3)}`;
           <div class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800"><div class="text-[10px] text-slate-400">的中率</div><div class="font-mono font-bold text-white text-sm">${hitRate.toFixed(1)}%（${hits}/${bought.length}）</div></div>
           <div class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800"><div class="text-[10px] text-slate-400">記録レース / 見送り</div><div class="font-mono font-bold text-white text-sm">${list.length} / ${list.length - bought.length}</div></div>
         </div>
+        ${(() => {
+          const n = list.filter(r => refDiff(r, refIdx)).length;
+          return n ? `<div class="rounded-xl bg-amber-950/40 border border-amber-500/40 p-3 space-y-2">
+            <div class="text-xs font-bold text-amber-300">⚠️ 参考レースと結果が違う記録が${n}件あります</div>
+            <p class="text-[11px] text-slate-300 leading-relaxed">結果画面の読み違い（別のレースの結果・払戻の読み違い）の可能性があります。参考レースに合わせると、着順・払戻と、買い目から計算し直した払戻金額が変わります。</p>
+            <button onclick="fixAllFromRefs()" class="w-full py-2 rounded-lg bg-amber-600 text-white text-xs font-bold">参考レースの結果に合わせる（${n}件）</button>
+          </div>` : '';
+        })()}
         ${aiCheckHtml(list)}
         ${Object.keys(groups).length ? `
         <div class="table-wrap rounded-xl border border-slate-800">
@@ -2487,11 +2534,11 @@ ${fill(pr.p3)}`;
         listEl.innerHTML = '<p class="text-center text-slate-400 py-6">まだ記録がありません。フェーズ3（結果検証）まで進めると自動で記録されます。</p>';
         return;
       }
-      listEl.innerHTML = list.slice().reverse().map(r => `
+      listEl.innerHTML = list.slice().reverse().map(r => { const rd = refDiff(r, refIdx); return `
         <details class="rounded-xl bg-navy-950/80 border ${r.hit ? 'border-emerald-500/40' : 'border-slate-800'} p-2.5">
           <summary class="flex items-center justify-between gap-2 cursor-pointer list-none">
             <div class="min-w-0">
-              <div class="text-[10px] text-slate-400">${escapeHtml(r.date)}｜${escapeHtml(recVenue(r))}｜${escapeHtml(r.verdict)}</div>
+              <div class="text-[10px] text-slate-400">${escapeHtml(r.date)}｜${escapeHtml(recVenue(r))}｜${escapeHtml(r.verdict)}${rd ? ' <span class="text-amber-300 font-bold">⚠️参考と違う</span>' : ''}</div>
               <div class="font-bold text-white truncate">${r.hit ? '🎯 ' : ''}${escapeHtml(recTitle(r))}</div>
             </div>
             <div class="text-right font-mono shrink-0">
@@ -2501,6 +2548,10 @@ ${fill(pr.p3)}`;
           </summary>
           <div class="mt-2 pt-2 border-t border-slate-800 space-y-2">
             <div class="text-[11px] text-slate-300">結果：${formatComboBadges(r.result) || '-'}　払戻 ${yen(r.payoutPer100)}／100円</div>
+            ${rd ? `<div class="rounded-lg bg-amber-950/40 border border-amber-500/40 p-2 space-y-1.5">
+              <div class="text-[11px] text-amber-300">参考レースの結果：${formatComboBadges(rd.result)}　払戻 ${rd.pay ? yen(rd.pay) : '-'}／100円</div>
+              <button onclick="fixFromRef('${r.id}')" class="w-full py-1.5 rounded-lg bg-amber-600 text-white text-xs font-bold">この記録を参考レースに合わせる</button>
+            </div>` : ''}
             <div class="text-[11px] text-slate-400 leading-relaxed">買い目：${r.bets.map(b => `${escapeHtml(b.combo)}(${b.stake}円)`).join('、') || 'なし'}</div>
             <div class="grid grid-cols-2 gap-2">
               <label class="text-[10px] text-slate-400">開催場
@@ -2528,7 +2579,43 @@ ${fill(pr.p3)}`;
               <button onclick="deleteRecord('${r.id}')" class="px-3 py-2 rounded-lg bg-rose-950 text-rose-300 text-xs font-bold border border-rose-500/30">削除</button>
             </div>
           </div>
-        </details>`).join('');
+        </details>`; }).join('');
+    }
+
+    // 参考レース（Discoveryの結果など）と記録の結果を照らし合わせる
+    function refIndex() {
+      const m = {};
+      loadRefs().forEach(x => { if (x.date && x.venue && x.raceNum) m[`${x.date}|${x.venue}|${x.raceNum}`] = x; });
+      return m;
+    }
+    function refDiff(r, idx) {
+      const ref = idx[`${r.date}|${recVenue(r)}|${recRaceNum(r)}`];
+      if (!ref || !ref.result || !r.result) return null;
+      const pay = Number(ref.payoutPer100) || 0;
+      if (ref.result === r.result && (!pay || pay === Number(r.payoutPer100))) return null;
+      return { result: ref.result, pay };
+    }
+    function applyRefFix(r, d) {
+      r.result = d.result;
+      if (d.pay) r.payoutPer100 = d.pay;
+      const hb = (r.bets || []).find(b => b.combo === r.result);
+      r.ret = hb ? Math.round(hb.stake * r.payoutPer100 / 100) : 0;
+      r.hit = !!hb;
+    }
+    function fixFromRef(id) {
+      const list = loadHistory(), idx = refIndex();
+      const r = list.find(x => x.id === id); const d = r && refDiff(r, idx);
+      if (!d) { showToast('直すところはありません', 'info'); return; }
+      applyRefFix(r, d); saveHistory(list); renderStats();
+      showToast('参考レースの結果に合わせました', 'success');
+    }
+    function fixAllFromRefs() {
+      const list = loadHistory(), idx = refIndex();
+      let n = 0;
+      list.forEach(r => { const d = refDiff(r, idx); if (d) { applyRefFix(r, d); n++; } });
+      if (!n) { showToast('直すところはありません', 'info'); return; }
+      saveHistory(list); renderStats();
+      showToast(`${n}件を参考レースの結果に合わせました`, 'success');
     }
 
     function updateRecord(id) {
@@ -2904,6 +2991,7 @@ ${text || '（なし）'}`;
 ・common／p1／p2／p3 には修正後の全文を入れる（変えない部分も含めて全文）。変更しない欄は現在の文をそのまま入れる。
 ・findings には「何が問題か」「根拠になった結果（件数や例）」「どう直したか」を入れる。changeNotes には変更点を短く箇条書きで。
 ・回収率の改善を最優先にする。的中率だけを上げるために点数を増やしすぎない。
+・「必ず」「必須」で特定の目（外枠・裏目・穴目など）を毎回入れさせるルールは書かない。「〜の条件がある時は」のように条件付きで書く。
 ・特定の場だけに当てはまる傾向は「場ごとの追記」で別に扱うので、ここには書かない（全場に共通する直しだけにする）。
 
 【現在のプロンプト「${appState.sets[appState.activeSet].name}」（最大${appState.maxPoints}点）】
@@ -4137,7 +4225,7 @@ ${refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.08-7';
+    const APP_VERSION = '2026.12.08-8';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
