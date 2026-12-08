@@ -1794,7 +1794,13 @@ ${fill(pr.p1)}`;
 
 ${fill(pr.p2)}
 
-${effAnaMax() === 0 ? `【穴狙い】
+${appState.anaOnlyReq ? `【穴狙いモード（今回だけ・上のプロンプトの本線の組み方より優先する）】
+・ユーザーは本命のオッズが安いため、穴目だけを買いたい。bets には穴目だけを最大${effMax()}点入れる。anaBets は空の配列 [] にする。
+・実オッズ${ANA_MIN_ODDS}倍未満の目は入れない。オッズが分からないときは、1号艇が1着で2・3着も人気の艇という本命の目は入れない。
+・根拠は必須：展示・ST・進入・機力・風などから、1号艇が負ける、または人気薄が2・3着に来る具体的な展開がある目だけを選び、noteに根拠を書く。
+・オッズが高いという理由だけで選ばない。一番不人気の目は強い根拠が無い限り選ばない。probは市場の確率（約75÷オッズ％）の2倍を超えない。probが1%未満の目、実オッズ300倍超の目は選ばない。
+・根拠のある目が少なければ点数を減らしてよい。全く無ければ bets を空にし、finalVerdict を「C（見送り）」にして理由を書く。
+・finalVerdict は穴狙いとしての勝負度。verdictReason に、どんな展開で穴が来ると見たかを書く。` : effAnaMax() === 0 ? `【穴狙い】
 ・今回は資金の都合で穴狙いは出さない。anaBetsは空の配列 [] にする。` : anaAuto() ? `【本線と穴目の配分（AIが決める）】
 ・本線（bets）と穴目（anaBets）は合わせて最大${effMax()}点。betsと重複させない。
 ・配分は荒れ度（upsetPct）と展示・進入・STで決める。目安：
@@ -1806,7 +1812,7 @@ ${effAnaMax() === 0 ? `【穴狙い】
 ・prePostShiftに配分の理由を一言書く（例：「荒れ度40%のため本線4点・穴2点」）。` : `【穴狙い（別枠）】
 ・betsとは別に、配当妙味のある穴目を最大${effAnaMax()}点 anaBets に入れる（betsと重複させない。点数はbetsの最大点数に含めない）。
 ・条件に合う目が無ければ0点（空の配列 []）でよい。無理に出さない。`}
-${effAnaMax() === 0 ? '' : `【穴目の条件】
+${appState.anaOnlyReq || effAnaMax() === 0 ? '' : `【穴目の条件】
 ・選んでよいのは「展示・ST・機力・進入などに、その展開が起こる具体的な根拠がある目」だけ。noteに根拠を簡潔に書く。
 ・オッズが高いという理由だけで選ばない。オッズ表で一番不人気の目や高配当順の上位の目（大外の艇が1・2着に来る目など）は、強い根拠が無い限り選ばない。
 ・probは控えめに見積もる。オッズから見た市場の確率（約75÷オッズ％）の2倍を超える値にしない。probが1%未満の目は選ばない。実オッズ300倍を超える目は選ばない。
@@ -1853,8 +1859,11 @@ ${fill(pr.p3)}`;
       }
     }
 
-    async function runAnalysis() {
+    async function runAnalysis(anaOnly = false) {
+      anaOnly = anaOnly === true;
+      if (anaOnly && appState.currentPhase !== 2) switchPhase(2);
       const phase = appState.currentPhase;
+      appState.anaOnlyReq = anaOnly && phase === 2;
       const btn = document.getElementById('analyzeBtn');
       const loadingCard = document.getElementById('loadingCard');
       appState.memos[phase] = document.getElementById('memoInput').value;
@@ -1894,7 +1903,11 @@ ${fill(pr.p3)}`;
       try {
         const parsed = await geminiJson(buildPrompt(phase), imgs, getResponseSchema(phase));
         normProbUnits(parsed);
-        if (phase === 2) { filterAnaBets(parsed); trimAutoTotal(parsed); }
+        if (appState.anaOnlyReq) {
+          finishAnaOnly(parsed);
+          // 通常の予想は残しておき、「通常の予想に戻す」で戻せるようにする
+          if (appState.reports[2] && !appState.reports[2].anaOnly) appState.reports.p2normal = appState.reports[2];
+        } else if (phase === 2) { filterAnaBets(parsed); trimAutoTotal(parsed); delete appState.reports.p2normal; }
         appState.reports[phase] = parsed;
 
         // フェーズ1ならロック保存
@@ -1925,12 +1938,49 @@ ${fill(pr.p3)}`;
         appState.busy = false;
         btn.classList.remove('opacity-50', 'cursor-not-allowed');
         loadingCard.classList.add('hidden');
+        const again = appState.anaOnlyReq;
+        appState.anaOnlyReq = false;
         if (appState.retryAfterCancel) {
           appState.retryAfterCancel = false;
           showToast('送り直します', 'info');
-          setTimeout(runAnalysis, 300);
+          setTimeout(() => runAnalysis(again), 300);
         }
       }
+    }
+
+    // 穴狙いモード：本命を入れず穴目だけを本線（bets）として出す。アプリ側でも条件外の目を外す
+    const ANA_MIN_ODDS = 20;
+    function finishAnaOnly(d) {
+      d.anaOnly = true;
+      d.anaBets = [];
+      const before = (d.bets || []).length;
+      d.bets = (d.bets || []).filter(b => {
+        const pr = Number(b.prob), o = Number(b.actualOdds);
+        if (isFinite(pr) && pr < 1) return false;
+        if (b.actualOdds != null && isFinite(o) && o > 0 && (o > 300 || o < ANA_MIN_ODDS)) return false;
+        return true;
+      }).slice(0, effMax());
+      d.anaDropped = before - d.bets.length;
+      d.totalPoints = d.bets.length;
+    }
+    function anaModeHtml(data) {
+      if (data.anaOnly) {
+        return `<div class="rounded-xl bg-amber-950/50 border-2 border-amber-400 p-3 space-y-2">
+          <div class="text-sm font-black text-amber-300">🎯 穴狙いモード</div>
+          <p class="text-[11px] text-slate-300 leading-relaxed">本命の目（実オッズ${ANA_MIN_ODDS}倍未満）は入れず、根拠のある穴目だけを出しています。当たる回数は少ないので、金額は控えめに。${data.anaDropped ? `条件に合わない目${data.anaDropped}点はアプリが外しました。` : ''}</p>
+          ${appState.reports.p2normal ? `<button onclick="restoreNormalP2()" class="w-full py-2 rounded-lg bg-navy-800 border border-slate-600 text-slate-200 text-xs font-bold">通常の予想に戻す</button>` : ''}
+        </div>`;
+      }
+      return `<button onclick="runAnalysis(true)" class="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-95 text-white text-xs sm:text-sm font-extrabold">🎯 穴狙いの買い目だけ出す（AIにもう一度聞く）</button>`;
+    }
+    function restoreNormalP2() {
+      const n = appState.reports.p2normal;
+      if (!n) return;
+      appState.reports[2] = n;
+      delete appState.reports.p2normal;
+      renderStructuredReport(2, n);
+      saveCurrentRace();
+      showToast('通常の予想に戻しました', 'info');
     }
 
     // 分析中のキャンセル・やり直し（通信を止めて、ボタンを押せる状態に戻す）
@@ -2276,6 +2326,7 @@ ${fill(pr.p3)}`;
           stTop: oneDigit(res.stTop), stTopFinish: oneDigit(res.stTopFinish),
           upset1: upsetNum(appState.reports[1]), upset2: upsetNum(p2),
           noBuy: !!appState.noBuy,
+          anaOnly: !!(p2 && p2.anaOnly),
           // AIが出した的中率・オッズ（答え合わせ用）
           aiProbs: p2 ? (p2.bets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : [],
           anaProbs: p2 ? (p2.anaBets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : []
@@ -3623,6 +3674,7 @@ ${refLines.join('\n') || '（なし）'}`;
               <span class="px-2 py-1 rounded bg-black/30">合成オッズ：<strong>${escapeHtml(data.syntheticOdds)}</strong></span>
             </div>
           </div>
+          ${anaModeHtml(data)}
 
           <!-- 1. 最終購入推奨買い目リスト -->
           <div class="space-y-1.5">
@@ -4246,7 +4298,7 @@ ${refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.08-10';
+    const APP_VERSION = '2026.12.09-1';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
