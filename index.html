@@ -303,7 +303,7 @@
           </label>
           <label class="text-[11px] font-bold text-slate-400">今回の穴目
             <select id="raceAnaSelect" onchange="onRaceOptChange()" class="w-full mt-0.5 rounded-xl bg-navy-900 border border-slate-700 text-white text-base sm:text-sm px-2 py-2">
-              <option value="">おまかせ（0〜6点）</option>
+              <option value="">おまかせ（AIが配分）</option>
               <option value="0">出さない</option>
               <option value="1">1点まで</option>
               <option value="2">2点まで</option>
@@ -311,7 +311,7 @@
             </select>
           </label>
         </div>
-        <p class="text-[10px] text-slate-500">資金が少ないときは「今回の点数」で絞れます。このレースだけに効き、プロンプト内の点数指示より優先します。</p>
+        <p class="text-[10px] text-slate-500">資金が少ないときは「今回の点数」で絞れます。このレースだけに効き、プロンプト内の点数指示より優先します。穴目「おまかせ」は、荒れそうなときにAIが本線を減らして穴目を増やします（本線＋穴目の合計は買い目の点数まで）。</p>
       </div>
 
       <!-- 実行ボタン -->
@@ -966,10 +966,21 @@
       const n = parseInt(raceOpt('points'), 10);
       return n >= 1 && n <= 20 ? n : appState.maxPoints;
     }
-    // 今回の穴目の最大点数（''＝おまかせ0〜6点、'0'＝出さない）
+    // 穴目「おまかせ」＝本線と穴目の合計を最大点数に収め、配分はAIが荒れ度で決める
+    function anaAuto() { return raceOpt('ana') === ''; }
+    // 今回の穴目の最大点数（おまかせ＝最大点数まで（本線と合計で）、'0'＝出さない、'1'〜'3'＝別枠で指定点数まで）
     function effAnaMax() {
       const v = raceOpt('ana');
-      return v === '' ? 6 : Math.max(0, Math.min(6, parseInt(v, 10) || 0));
+      return v === '' ? effMax() : Math.max(0, Math.min(6, parseInt(v, 10) || 0));
+    }
+    // おまかせのとき、本線＋穴目が最大点数を超えたら、的中率の低い穴目から外す
+    function trimAutoTotal(d) {
+      if (!d || !anaAuto() || !Array.isArray(d.anaBets)) return;
+      const room = Math.max(0, effMax() - Math.min((d.bets || []).length, effMax()));
+      if (d.anaBets.length <= room) return;
+      const keep = d.anaBets.slice().sort((a, b) => (probNum(b.prob) || 0) - (probNum(a.prob) || 0)).slice(0, room);
+      d.anaTrimmed = d.anaBets.length - keep.length;
+      d.anaBets = d.anaBets.filter(b => keep.includes(b));
     }
 
     function updateMaxPointsLabels() {
@@ -1784,9 +1795,18 @@ ${fill(pr.p1)}`;
 ${fill(pr.p2)}
 
 ${effAnaMax() === 0 ? `【穴狙い】
-・今回は資金の都合で穴狙いは出さない。anaBetsは空の配列 [] にする。` : `【穴狙い（別枠・毎回必ず出す）】
+・今回は資金の都合で穴狙いは出さない。anaBetsは空の配列 [] にする。` : anaAuto() ? `【本線と穴目の配分（AIが決める）】
+・本線（bets）と穴目（anaBets）は合わせて最大${effMax()}点。betsと重複させない。
+・配分は荒れ度（upsetPct）と展示・進入・STで決める。目安：
+ - 荒れ度15%未満：穴目0点。本線に点数を使う。
+ - 15〜30%：穴目0〜1点。
+ - 30〜50%：本線を減らし、穴目2〜3点まで。
+ - 50%以上：本線をさらに減らし、穴目を増やしてよい（本線は最低2点残す）。
+・荒れ度が高くても、根拠のある穴目が無ければ0点にして本線だけでよい。点数を埋めるために穴目を足さない。
+・prePostShiftに配分の理由を一言書く（例：「荒れ度40%のため本線4点・穴2点」）。` : `【穴狙い（別枠）】
 ・betsとは別に、配当妙味のある穴目を最大${effAnaMax()}点 anaBets に入れる（betsと重複させない。点数はbetsの最大点数に含めない）。
-・条件に合う目が無ければ0点（空の配列 []）でよい。無理に出さない。
+・条件に合う目が無ければ0点（空の配列 []）でよい。無理に出さない。`}
+${effAnaMax() === 0 ? '' : `【穴目の条件】
 ・選んでよいのは「展示・ST・機力・進入などに、その展開が起こる具体的な根拠がある目」だけ。noteに根拠を簡潔に書く。
 ・オッズが高いという理由だけで選ばない。オッズ表で一番不人気の目や高配当順の上位の目（大外の艇が1・2着に来る目など）は、強い根拠が無い限り選ばない。
 ・probは控えめに見積もる。オッズから見た市場の確率（約75÷オッズ％）の2倍を超える値にしない。probが1%未満の目は選ばない。実オッズ300倍を超える目は選ばない。
@@ -1874,7 +1894,7 @@ ${fill(pr.p3)}`;
       try {
         const parsed = await geminiJson(buildPrompt(phase), imgs, getResponseSchema(phase));
         normProbUnits(parsed);
-        if (phase === 2) filterAnaBets(parsed);
+        if (phase === 2) { filterAnaBets(parsed); trimAutoTotal(parsed); }
         appState.reports[phase] = parsed;
 
         // フェーズ1ならロック保存
@@ -3645,10 +3665,11 @@ ${refLines.join('\n') || '（なし）'}`;
 
           <!-- 穴狙い（別枠） -->
           ${data.anaDropped ? `<p class="text-[11px] text-amber-300/80">※ 的中率1%未満・300倍超の穴目${data.anaDropped}点は、アプリが外しました。</p>` : ''}
+          ${data.anaTrimmed ? `<p class="text-[11px] text-amber-300/80">※ 本線と穴目の合計が${effMax()}点を超えたため、的中率の低い穴目${data.anaTrimmed}点を外しました。</p>` : ''}
           ${(data.anaBets || []).length === 0 && effAnaMax() > 0 ? `<p class="text-[11px] text-slate-400">🎯 穴狙い：根拠のある穴目がないため、今回は0点です。</p>` : ''}
           ${(data.anaBets || []).length && effAnaMax() > 0 ? `
           <div class="space-y-1.5">
-            <h4 class="font-extrabold text-amber-300 text-xs sm:text-sm">🎯 穴狙い（別枠・${Math.min(effAnaMax(), (data.anaBets || []).length)}点）</h4>
+            <h4 class="font-extrabold text-amber-300 text-xs sm:text-sm">🎯 ${anaAuto() ? `穴目（本線${Math.min(effMax(), (data.bets || []).length)}点＋穴${Math.min(effAnaMax(), (data.anaBets || []).length)}点に配分）` : `穴狙い（別枠・${Math.min(effAnaMax(), (data.anaBets || []).length)}点）`}</h4>
             <div class="table-wrap rounded-xl border border-amber-500/40">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
@@ -3770,8 +3791,8 @@ ${refLines.join('\n') || '（なし）'}`;
         prob: Number(b.prob) || 10,
         odds: (b.actualOdds && b.actualOdds > 0) ? Number(b.actualOdds) : ((prev[b.combo] && prev[b.combo].odds) || Number(b.breakEvenOdds) || 10.0),
         ana: isAna,
-        // 初期値：本線は「買う」、穴目は「買わない」
-        checked: prev[b.combo] && typeof prev[b.combo].checked === 'boolean' ? prev[b.combo].checked : !isAna
+        // 初期値：本線は「買う」。穴目は「おまかせ」（本線と合わせて配分）なら「買う」、別枠指定なら「買わない」
+        checked: prev[b.combo] && typeof prev[b.combo].checked === 'boolean' ? prev[b.combo].checked : (!isAna || anaAuto())
       });
       const mainCombos = new Set(bets.map(b => b.combo));
       appState.simBets = [...bets.map(b => mk(b, false)), ...anaBets.filter(b => !mainCombos.has(b.combo)).map(b => mk(b, true))];
@@ -4225,7 +4246,7 @@ ${refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.08-9';
+    const APP_VERSION = '2026.12.08-10';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
