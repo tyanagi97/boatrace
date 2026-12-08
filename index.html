@@ -334,6 +334,11 @@
         <p id="loadingTitle" class="text-sm font-extrabold text-sky-300">全6艇データ照合＆1マーク展開シミュレーション中...</p>
         <p id="loadingTimer" class="text-xs font-mono font-bold text-slate-300">経過 0秒</p>
         <p class="text-xs text-slate-400">2027年前期新級別・賞金ランク・F休み・水面バイアスを解析しています</p>
+        <p id="loadingSlowHint" class="hidden text-xs text-amber-300 font-bold">時間がかかっています。混雑中かもしれません。「やり直す」で送り直せます</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2 max-w-sm mx-auto">
+        <button onclick="cancelAnalysis(false)" class="py-2.5 rounded-xl bg-navy-800 border border-slate-600 text-slate-200 text-sm font-bold active:scale-95">✖ キャンセル</button>
+        <button onclick="cancelAnalysis(true)" class="py-2.5 rounded-xl bg-sky-700 border border-sky-500/50 text-white text-sm font-bold active:scale-95">↻ やり直す</button>
       </div>
     </div>
 
@@ -1817,14 +1822,21 @@ ${fill(pr.p3)}`;
 
       btn.disabled = true;
       appState.busy = true;
+      apiAbort = new AbortController();
+      appState.retryAfterCancel = false;
       btn.classList.add('opacity-50', 'cursor-not-allowed');
+      document.getElementById('loadingSlowHint').classList.add('hidden');
       document.getElementById('loadingTitle').textContent = PHASE_CONFIG[phase].loadingTitle;
       loadingCard.classList.remove('hidden');
       loadingCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
       const t0 = Date.now();
       const timerEl = document.getElementById('loadingTimer');
       timerEl.textContent = '経過 0秒';
-      const timerId = setInterval(() => { timerEl.textContent = `経過 ${Math.floor((Date.now() - t0) / 1000)}秒`; }, 1000);
+      const timerId = setInterval(() => {
+        const sec = Math.floor((Date.now() - t0) / 1000);
+        timerEl.textContent = `経過 ${sec}秒`;
+        if (sec >= 60) document.getElementById('loadingSlowHint').classList.remove('hidden');
+      }, 1000);
 
       try {
         const parsed = await geminiJson(buildPrompt(phase), imgs, getResponseSchema(phase));
@@ -1847,14 +1859,41 @@ ${fill(pr.p3)}`;
 
       } catch (err) {
         console.error(err);
-        showToast(`エラー: ${err.message}`, 'error');
+        if (err && err.name === 'AbortError') {
+          if (!appState.retryAfterCancel) showToast('キャンセルしました。入力はそのまま残っています', 'info');
+        } else {
+          showToast(`エラー: ${err.message}`, 'error');
+        }
       } finally {
         clearInterval(timerId);
+        apiAbort = null;
         btn.disabled = false;
         appState.busy = false;
         btn.classList.remove('opacity-50', 'cursor-not-allowed');
         loadingCard.classList.add('hidden');
+        if (appState.retryAfterCancel) {
+          appState.retryAfterCancel = false;
+          showToast('送り直します', 'info');
+          setTimeout(runAnalysis, 300);
+        }
       }
+    }
+
+    // 分析中のキャンセル・やり直し（通信を止めて、ボタンを押せる状態に戻す）
+    let apiAbort = null;
+    function cancelAnalysis(retry) {
+      if (!apiAbort) { document.getElementById('loadingCard').classList.add('hidden'); return; }
+      appState.retryAfterCancel = !!retry;
+      apiAbort.abort();
+    }
+    function abortError() { const e = new Error('キャンセルしました'); e.name = 'AbortError'; return e; }
+    function waitMs(ms) {
+      return new Promise((resolve, reject) => {
+        const sig = apiAbort && apiAbort.signal;
+        if (sig && sig.aborted) return reject(abortError());
+        const t = setTimeout(resolve, ms);
+        if (sig) sig.addEventListener('abort', () => { clearTimeout(t); reject(abortError()); }, { once: true });
+      });
     }
 
     // =========================================================================
@@ -1909,6 +1948,7 @@ ${fill(pr.p3)}`;
           formatTries = vi + 1;
           break;
         } catch (e) {
+          if (e && e.name === 'AbortError') throw e; // キャンセルされたら、ほかの形式は試さない
           lastErr = e;
           // 「考える量」の指定に未対応のモデルなら、指定を外して同じ形式でやり直す
           if (useThink && /thinking/i.test(e.message)) {
@@ -1984,11 +2024,14 @@ ${fill(pr.p3)}`;
       let last = { status: 0, msg: '' };
       for (let i = 0; i < maxRetries; i++) {
         let res;
+        const sig = apiAbort && apiAbort.signal;
+        if (sig && sig.aborted) throw abortError();
         try {
-          res = await fetch(url, options);
+          res = await fetch(url, sig ? { ...options, signal: sig } : options);
         } catch (e) {
+          if (sig && sig.aborted) throw abortError();
           last = { status: 0, msg: '通信に失敗しました（電波状況を確認してください）' };
-          await new Promise(r => setTimeout(r, delay)); delay *= 2;
+          await waitMs(delay); delay *= 2;
           continue;
         }
         if (res.ok) return { ok: true, data: await res.json() };
@@ -1996,7 +2039,7 @@ ${fill(pr.p3)}`;
         last = { status: res.status, msg: body?.error?.message || `HTTP ${res.status}` };
         const isQuota = res.status === 429 && /quota|limit: ?0|per day|PerDay|exceeded/i.test(last.msg);
         if ((res.status === 429 || res.status >= 500) && !isQuota && i < maxRetries - 1) {
-          await new Promise(r => setTimeout(r, delay)); delay *= 2;
+          await waitMs(delay); delay *= 2;
           continue;
         }
         break;
@@ -2068,7 +2111,7 @@ ${fill(pr.p3)}`;
         if (!first) first = { status: 503, msg: 'all models unavailable' };
         if (round === 0 && busy(first)) {
           showToast('Geminiが混雑中です。8秒後にもう一度試します…', 'info');
-          await sleep(8000);
+          await waitMs(8000);
         } else {
           break;
         }
@@ -4094,7 +4137,7 @@ ${refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.08-6';
+    const APP_VERSION = '2026.12.08-7';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
