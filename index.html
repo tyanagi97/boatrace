@@ -173,7 +173,7 @@
     <div id="phaseBanner" class="rounded-xl bg-sky-950/40 border border-sky-500/25 p-3 text-xs text-sky-200 flex items-start gap-2.5">
       <span class="text-base leading-none mt-0.5">📋</span>
       <div id="phaseBannerText" class="leading-relaxed">
-        <strong>【フェーズ1：展示前予想】</strong>出走表・モーター/コース別成績のスクショ（最大6枚）をアップしてください。内蔵の『2027年前期新級別・賞金ランク・F休みリスト』と全6艇を自動照合し、基準シナリオをロックします。
+        <strong>【フェーズ1：展示前予想】</strong>出走表・モーター/コース別成績のスクショ（最大12枚）をアップしてください。内蔵の『2027年前期新級別・賞金ランク・F休みリスト』と全6艇を自動照合し、基準シナリオをロックします。
       </div>
     </div>
 
@@ -233,7 +233,7 @@
       <div>
         <div class="flex items-center justify-between mb-1.5">
           <label class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-            <span>📸 スクリーンショット画像（最大6枚）</span>
+            <span>📸 スクリーンショット画像（最大12枚）</span>
             <span id="imageCountBadge" class="px-2 py-0.5 rounded-full bg-navy-800 text-sky-400 font-mono text-[11px]">0 / 6</span>
           </label>
           <button type="button" onclick="clearCurrentImages()" id="clearImagesBtn" class="hidden text-[11px] text-rose-400 hover:text-rose-300 font-bold">
@@ -1159,11 +1159,11 @@
     appState.prompts = appState.sets[appState.activeSet].prompts;
     appState.maxPoints = appState.sets[appState.activeSet].maxPoints;
 
-    const MAX_IMAGES = 6;
+    const MAX_IMAGES = 12;
 
     const PHASE_CONFIG = {
       1: {
-        banner: '<strong>【フェーズ1：展示前予想】</strong>出走表・モーター/コース別成績のスクショ（最大6枚）をアップしてください。内蔵の『2027年前期新級別・賞金ランク・F休みリスト』と全6艇を自動照合し、基準シナリオをロックします。',
+        banner: '<strong>【フェーズ1：展示前予想】</strong>出走表・モーター/コース別成績のスクショ（最大12枚）をアップしてください。内蔵の『2027年前期新級別・賞金ランク・F休みリスト』と全6艇を自動照合し、基準シナリオをロックします。',
         btnText: 'フェーズ1：展示前分析を実行してロック',
         memoLabel: '📝 テキスト貼り付け（画像の代わりにもOK）',
         memoPlaceholder: '例：進入固定、風速4m向かい風、部品交換情報やオッズテキストなど',
@@ -4298,7 +4298,7 @@ ${refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.09-1';
+    const APP_VERSION = '2026.12.09-2';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
