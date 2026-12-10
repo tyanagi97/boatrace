@@ -301,17 +301,14 @@
               <option value="12">12点</option><option value="15">15点</option><option value="20">20点</option>
             </select>
           </label>
-          <label class="text-[11px] font-bold text-slate-400">今回の穴目
+          <label class="text-[11px] font-bold text-slate-400">本線か穴狙いか
             <select id="raceAnaSelect" onchange="onRaceOptChange()" class="w-full mt-0.5 rounded-xl bg-navy-900 border border-slate-700 text-white text-base sm:text-sm px-2 py-2">
-              <option value="">おまかせ（AIが配分）</option>
-              <option value="0">出さない</option>
-              <option value="1">1点まで</option>
-              <option value="2">2点まで</option>
-              <option value="3">3点まで</option>
+              <option value="">AIが判断（穴向きなら知らせる）</option>
+              <option value="only">最初から穴狙いだけ</option>
             </select>
           </label>
         </div>
-        <p class="text-[10px] text-slate-500">資金が少ないときは「今回の点数」で絞れます。このレースだけに効き、プロンプト内の点数指示より優先します。穴目「おまかせ」は、荒れそうなときにAIが本線を減らして穴目を増やします（本線＋穴目の合計は買い目の点数まで）。</p>
+        <p class="text-[10px] text-slate-500">資金が少ないときは「今回の点数」で絞れます。このレースだけに効き、プロンプト内の点数指示より優先します。本線と穴目は混ぜずに、どちらか一方で出します。穴狙い向きのレースは、フェーズ2の結果でAIが知らせます。</p>
       </div>
 
       <!-- 実行ボタン -->
@@ -1004,12 +1001,15 @@
       const n = parseInt(raceOpt('points'), 10);
       return n >= 1 && n <= 20 ? n : appState.maxPoints;
     }
-    // 穴目「おまかせ」＝本線と穴目の合計を最大点数に収め、配分はAIが荒れ度で決める
-    function anaAuto() { return raceOpt('ana') === ''; }
+    // 本線と穴目を混ぜて出す「おまかせ」は 2026.12.11-2 で廃止（本線か穴狙いのどちらか一方で出す）。古い保存値のために関数は残す
+    function anaAuto() { return raceOpt('ana') === 'auto'; }
+    // 「最初から穴狙いだけ」：フェーズ2の分析ボタンで穴狙いモードを使う
+    function anaOnlyPreset() { return raceOpt('ana') === 'only'; }
     // 今回の穴目の最大点数（おまかせ＝最大点数まで（本線と合計で）、'0'＝出さない、'1'〜'3'＝別枠で指定点数まで）
     function effAnaMax() {
       const v = raceOpt('ana');
-      return v === '' ? effMax() : Math.max(0, Math.min(6, parseInt(v, 10) || 0));
+      // 通常の予想では穴目を出さない（穴を狙うときは穴狙いモードで穴目だけを出す）
+      return v === 'auto' ? effMax() : /^[1-3]$/.test(v) ? parseInt(v, 10) : 0;
     }
     // AIのおすすめ点数が最大点数を超えたときの追加候補（最大点数の外。シミュレーターでは初期オフ）
     const EXTRA_MAX = 6;
@@ -1784,6 +1784,7 @@
             finalScenarioDesc: S, roleAssignment: S, updatedProbSummary: S, cutBetsReason: S,
             upsetPct: { type: 'INTEGER' }, upsetReason: S,
             recPoints: { type: 'INTEGER' }, recPointsReason: S,
+            anaSuggest: { type: 'BOOLEAN' }, anaSuggestReason: S,
             extraBets: {
               type: 'ARRAY',
               items: {
@@ -1981,7 +1982,12 @@ ${appState.anaOnlyReq ? `【穴狙いモード（今回だけ・上のプロン�
 ・オッズが高いという理由だけで選ばない。一番不人気の目は強い根拠が無い限り選ばない。probは市場の確率（約75÷オッズ％）の2倍を超えない。probが1%未満の目、実オッズ300倍超の目は選ばない。
 ・根拠のある目が少なければ点数を減らしてよい。全く無ければ bets を空にし、finalVerdict を「C（見送り）」にして理由を書く。
 ・finalVerdict は穴狙いとしての勝負度。verdictReason に、どんな展開で穴が来ると見たかを書く。` : effAnaMax() === 0 ? `【穴狙い】
-・今回は資金の都合で穴狙いは出さない。anaBetsは空の配列 [] にする。` : anaAuto() ? `【本線と穴目の配分（AIが決める）】
+・今回は穴目を出さない。anaBetsは空の配列 [] にする。点数は本線（裏目を含む）に使う。
+【穴狙いに切り替えるべきか（AIが判断する）】
+・ユーザーは、このレースを本線で買うか、穴狙いに切り替えるかを自分では判断できない。次の両方を満たすときだけ anaSuggest を true にし、anaSuggestReason に理由を一言書く（例：「1号艇のST遅れと展示最下位。本命は3倍台で妙味が薄い」）。
+ - 展示・ST・進入・機力・風などから、1号艇が1着を外す具体的な根拠がある（荒れ度30%以上が目安）。
+ - 本命の目のオッズが安く、本線で買っても回収が見込みにくい。
+・それ以外は false にし、anaSuggestReason は空にする。迷うときは false。` : anaAuto() ? `【本線と穴目の配分（AIが決める）】
 ・本線（bets）と穴目（anaBets）は合わせて最大${effMax()}点。betsと重複させない。
 ・配分は荒れ度（upsetPct）と展示・進入・STで決める。目安：
  - 荒れ度15%未満：穴目0点。本線に点数を使う。
@@ -2045,7 +2051,7 @@ ${fill(pr.p3)}`;
     }
 
     async function runAnalysis(anaOnly = false) {
-      anaOnly = anaOnly === true;
+      anaOnly = anaOnly === true || (appState.currentPhase === 2 && anaOnlyPreset());
       if (anaOnly && appState.currentPhase !== 2) switchPhase(2);
       const phase = appState.currentPhase;
       appState.anaOnlyReq = anaOnly && phase === 2;
@@ -2156,7 +2162,18 @@ ${fill(pr.p3)}`;
           ${appState.reports.p2normal ? `<button onclick="restoreNormalP2()" class="w-full py-2 rounded-lg bg-navy-800 border border-slate-600 text-slate-200 text-xs font-bold">通常の予想に戻す</button>` : ''}
         </div>`;
       }
-      return `<button onclick="runAnalysis(true)" class="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-95 text-white text-xs sm:text-sm font-extrabold">🎯 穴狙いの買い目だけ出す（AIにもう一度聞く）</button>`;
+      if (data.anaSuggest === true) {
+        return `<div class="rounded-xl bg-amber-950/50 border-2 border-amber-400 p-3 space-y-2">
+          <div class="text-sm font-black text-amber-300">🤖 AIのおすすめ：このレースは穴狙い向き</div>
+          ${data.anaSuggestReason ? `<p class="text-[11px] text-slate-200 leading-relaxed">${escapeHtml(data.anaSuggestReason)}</p>` : ''}
+          <button onclick="runAnalysis(true)" class="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-95 text-white text-xs sm:text-sm font-extrabold">🎯 穴狙いの買い目を出す（AIにもう一度聞く）</button>
+          <p class="text-[10px] text-slate-400">押すと、下の本線の代わりに穴目だけの予想になります。本線に戻すこともできます。</p>
+        </div>`;
+      }
+      return `<div class="space-y-1">
+        ${data.anaSuggest === false ? `<p class="text-[11px] text-emerald-300">🤖 AIの判断：このレースは本線で買うのがおすすめです（穴狙い向きではありません）。</p>` : ''}
+        <button onclick="runAnalysis(true)" class="w-full py-2 rounded-xl bg-navy-800 border border-amber-600/60 text-amber-300 text-xs font-bold active:scale-95">🎯 それでも穴狙いにする（AIにもう一度聞く）</button>
+      </div>`;
     }
     function restoreNormalP2() {
       const n = appState.reports.p2normal;
@@ -2517,6 +2534,7 @@ ${fill(pr.p3)}`;
           anaProbs: p2 ? (p2.anaBets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : [],
           // AIのおすすめ点数と、最大点数の外の追加候補（答え合わせ用）
           recPoints: recPointsNum(p2),
+          anaSuggest: (p2 && p2.anaOnly ? (appState.reports.p2normal || {}).anaSuggest : (p2 || {}).anaSuggest) === true,
           extraProbs: p2 && !p2.anaOnly ? (p2.extraBets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : []
         }
       };
@@ -2659,6 +2677,19 @@ ${fill(pr.p3)}`;
         ]) + note(`追加候補を100円ずつ買っていたら、${yen(exCost)}使って${yen(exRet)}戻りでした（回収率${pc(exRet, exCost)}%）。${rp.length < 30 ? `まだ${rp.length}レースなので参考程度です。` : pc(exRet, exCost) >= 100 ? '追加候補はプラスなので、最大点数を増やすか、追加候補も買う価値があります。' : '追加候補はマイナスなので、今の最大点数で十分です。'}`);
       }
       parts.push(s4);
+
+      // 5. 穴狙いのすすめ：AIが「穴狙い向き」としたレースは本当に荒れたか
+      const sg = list.filter(r => (r.review || {}).anaSuggest !== undefined && (r.review || {}).recPoints !== undefined);
+      let s5 = `<div class="font-bold text-slate-200">⑤ AIの「穴狙い向き」は当たっている？</div>`;
+      if (!sg.length) s5 += note('まだ記録がありません。今日から、結果検証まで進めたレースで記録されます。');
+      else {
+        const g = (f) => { const a = sg.filter(f); return [a.length, `${pc(a.filter(r => !String(r.result).startsWith('1')).length, a.length)}%`, `${pc(a.filter(r => r.payoutPer100 >= 10000).length, a.length)}%`]; };
+        s5 += table(['', '件数', '1号艇負け', '万舟'], [
+          row(['穴狙い向き', ...g(r => r.review.anaSuggest)]),
+          row(['本線向き', ...g(r => !r.review.anaSuggest)])
+        ]) + note(sg.length < 30 ? `まだ${sg.length}レースなので参考程度です。` : '「穴狙い向き」のほうが1号艇負け・万舟の割合がはっきり高ければ、AIの判断は当てになります。');
+      }
+      parts.push(s5);
 
       return `<details class="rounded-xl bg-navy-950/90 border border-sky-500/30 p-3 space-y-2" ${appState.aiCheckOpen ? 'open' : ''} ontoggle="appState.aiCheckOpen=this.open">
         <summary class="font-extrabold text-sky-300 cursor-pointer">🎯 AIの答え合わせ</summary>
@@ -3263,7 +3294,7 @@ ${text || '（なし）'}`;
 ・同じ傾向が3レース以上で見られるものだけを根拠にする。1〜2件の外れに合わせて直さない。データが少ないときは無理に変えず、ほぼそのまま返す。
 ・修正は最小限にする。既存のルールと矛盾するルールを足さず、その行を書き換える。全体の長さは今の1.3倍以内。
 ・「provisionalSummary」「bets」「S/A/B/C」など英語の項目名・記号・{点数} の表記はそのまま残す。
-・アプリ側で固定で指示している内容（貼り付けテキストの読み方、進入と枠の区別、穴狙い0〜6点を別枠で出すこと、最大点数、AIのおすすめ点数と追加候補）はプロンプトに書かない。
+・アプリ側で固定で指示している内容（貼り付けテキストの読み方、進入と枠の区別、本線か穴狙いかの判断、最大点数、AIのおすすめ点数と追加候補）はプロンプトに書かない。
 ・common／p1／p2／p3 には修正後の全文を入れる（変えない部分も含めて全文）。変更しない欄は現在の文をそのまま入れる。
 ・findings には「何が問題か」「根拠になった結果（件数や例）」「どう直したか」を入れる。changeNotes には変更点を短く箇条書きで。
 ・回収率の改善を最優先にする。的中率だけを上げるために点数を増やしすぎない。
@@ -4486,7 +4517,7 @@ ${refLines.join('\n') || '（なし）'}`;
       document.getElementById('raceNumSelect').value = r.raceNum || '';
       document.getElementById('budgetInput').value = r.budget || 6000;
       document.getElementById('racePointsSelect').value = (r.opts && r.opts.points) || '';
-      document.getElementById('raceAnaSelect').value = (r.opts && r.opts.ana) || '';
+      document.getElementById('raceAnaSelect').value = (r.opts && r.opts.ana === 'only') ? 'only' : '';
       updateMaxPointsLabels();
       document.getElementById('memoInput').value = appState.memos[r.phase || 1] || '';
       updateLockBadge();
@@ -4549,7 +4580,7 @@ ${refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.11-1';
+    const APP_VERSION = '2026.12.11-2';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
