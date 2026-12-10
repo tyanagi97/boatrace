@@ -1011,6 +1011,24 @@
       const v = raceOpt('ana');
       return v === '' ? effMax() : Math.max(0, Math.min(6, parseInt(v, 10) || 0));
     }
+    // AIのおすすめ点数が最大点数を超えたときの追加候補（最大点数の外。シミュレーターでは初期オフ）
+    const EXTRA_MAX = 6;
+    function prepExtraBets(d) {
+      if (!d) return;
+      if (d.anaOnly || !Array.isArray(d.extraBets)) { d.extraBets = []; return; }
+      const used = new Set([...(d.bets || []), ...(d.anaBets || [])].map(b => normCombo(b.combo)));
+      const seen = new Set();
+      d.extraBets = d.extraBets.filter(b => {
+        const c = normCombo(b && b.combo);
+        if (!/^[1-6]-[1-6]-[1-6]$/.test(c) || used.has(c) || seen.has(c)) return false;
+        seen.add(c); return true;
+      }).slice(0, EXTRA_MAX);
+    }
+    function recPointsNum(d) {
+      const v = Number(d && d.recPoints);
+      return d && d.recPoints !== undefined && d.recPoints !== null && d.recPoints !== '' && isFinite(v) && v > 0 ? Math.round(v) : null;
+    }
+
     // おまかせのとき、本線＋穴目が最大点数を超えたら、的中率の低い穴目から外す
     function trimAutoTotal(d) {
       if (!d || !anaAuto() || !Array.isArray(d.anaBets)) return;
@@ -1642,7 +1660,7 @@
       if (!d) return false;
       let changed = false;
       if (looksFraction(d.bets, 'prob')) {
-        scaleProbs(d.bets, 'prob'); scaleProbs(d.anaBets, 'prob'); changed = true;
+        scaleProbs(d.bets, 'prob'); scaleProbs(d.anaBets, 'prob'); scaleProbs(d.extraBets, 'prob'); changed = true;
         const sp = probNum(d.syntheticProb);
         if (sp != null && sp <= 1) d.syntheticProb = Math.round(sp * 1000) / 10;
       }
@@ -1764,7 +1782,19 @@
             },
             dbCheckMemo: S, adoptedChanges: S, ignoredNoise: S, prePostShift: S,
             finalScenarioDesc: S, roleAssignment: S, updatedProbSummary: S, cutBetsReason: S,
-            upsetPct: { type: 'INTEGER' }, upsetReason: S
+            upsetPct: { type: 'INTEGER' }, upsetReason: S,
+            recPoints: { type: 'INTEGER' }, recPointsReason: S,
+            extraBets: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  combo: S, prob: N, breakEvenOdds: N,
+                  actualOdds: { type: 'NUMBER', nullable: true }, note: S
+                },
+                required: ['combo', 'prob', 'breakEvenOdds', 'note']
+              }
+            }
           },
           required: ['raceHeader', 'finalVerdict', 'changeFromPre', 'verdictReason', 'formationPattern',
             'totalPoints', 'syntheticProb', 'syntheticOdds', 'bets', 'anaBets', 'dbCheckMemo', 'adoptedChanges',
@@ -1966,7 +1996,12 @@ ${appState.anaOnlyReq || effAnaMax() === 0 ? '' : `【穴目の条件】
 ・選んでよいのは「展示・ST・機力・進入などに、その展開が起こる具体的な根拠がある目」だけ。noteに根拠を簡潔に書く。
 ・オッズが高いという理由だけで選ばない。オッズ表で一番不人気の目や高配当順の上位の目（大外の艇が1・2着に来る目など）は、強い根拠が無い限り選ばない。
 ・probは控えめに見積もる。オッズから見た市場の確率（約75÷オッズ％）の2倍を超える値にしない。probが1%未満の目は選ばない。実オッズ300倍を超える目は選ばない。
-・prob・breakEvenOdds・actualOddsの書き方はbetsと同じ。`}`;
+・prob・breakEvenOdds・actualOddsの書き方はbetsと同じ。`}
+${appState.anaOnlyReq ? '' : `【AIのおすすめ点数】
+・最大点数（${effMax()}点）とは別に、点数の制限が無いとしたら、このレースで当たりやすさと回収のバランスが一番良い点数（本線＋穴目の合計）をrecPointsに整数で入れ、理由をrecPointsReasonに一言書く（例：「2・3着が混戦なので8点」「頭も2着も堅いので3点」）。
+・recPointsが最大点数以下なら、betsとanaBetsの合計をその点数にし、extraBetsは空の配列 [] にする。
+・recPointsが最大点数より多いときは、最大点数に入りきらなかった目を当たりやすい順にextraBetsに入れる（最大${EXTRA_MAX}点。betsとanaBetsとは重複させない）。書き方はbetsと同じ。
+・点数を増やすために、根拠の薄い目は足さない。`}`;
       }
       return `${head}
 
@@ -2057,7 +2092,7 @@ ${fill(pr.p3)}`;
           finishAnaOnly(parsed);
           // 通常の予想は残しておき、「通常の予想に戻す」で戻せるようにする
           if (appState.reports[2] && !appState.reports[2].anaOnly) appState.reports.p2normal = appState.reports[2];
-        } else if (phase === 2) { filterAnaBets(parsed); trimAutoTotal(parsed); delete appState.reports.p2normal; }
+        } else if (phase === 2) { filterAnaBets(parsed); trimAutoTotal(parsed); prepExtraBets(parsed); delete appState.reports.p2normal; }
         appState.reports[phase] = parsed;
 
         // フェーズ1ならロック保存
@@ -2479,7 +2514,10 @@ ${fill(pr.p3)}`;
           anaOnly: !!(p2 && p2.anaOnly),
           // AIが出した的中率・オッズ（答え合わせ用）
           aiProbs: p2 ? (p2.bets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : [],
-          anaProbs: p2 ? (p2.anaBets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : []
+          anaProbs: p2 ? (p2.anaBets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : [],
+          // AIのおすすめ点数と、最大点数の外の追加候補（答え合わせ用）
+          recPoints: recPointsNum(p2),
+          extraProbs: p2 && !p2.anaOnly ? (p2.extraBets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : []
         }
       };
       const list = loadHistory().filter(r => r.id !== rec.id);
@@ -2604,6 +2642,23 @@ ${fill(pr.p3)}`;
         ].filter(Boolean)) + note(`見送ったレースでAIの本線を100円ずつ買っていたら、${yen(st)}使って${yen(rt)}戻り、収支${rt - st >= 0 ? '+' : ''}${yen(rt - st)}でした。${skipped.length < 10 ? 'まだ件数が少ないので参考程度です。' : sroi >= 100 ? '見送りで逃したレースのほうが成績が良いので、見送りが多すぎるかもしれません。' : '見送りで損を避けられています。'}`);
       }
       parts.push(s3);
+
+      // 4. AIのおすすめ点数：最大点数の外の追加候補が当たったか
+      const rp = list.filter(r => (r.review || {}).recPoints != null);
+      let s4 = `<div class="font-bold text-slate-200">④ AIのおすすめ点数は役に立つ？</div>`;
+      if (!rp.length) s4 += note('まだ記録がありません。今日から、結果検証まで進めたレースで記録されます。');
+      else {
+        const more = rp.filter(r => r.review.recPoints > (r.review.points || 0));
+        const less = rp.filter(r => r.review.recPoints < (r.review.points || 0));
+        const exHit = more.filter(r => (r.review.extraProbs || []).some(b => b.c === r.result));
+        const exCost = more.reduce((a, r) => a + (r.review.extraProbs || []).length * 100, 0);
+        const exRet = exHit.reduce((a, r) => a + r.payoutPer100, 0);
+        s4 += table(['', '件数', '的中'], [
+          row(['AIが最大点数より多めをすすめた', more.length, exHit.length ? `追加候補で${exHit.length}回` : '追加候補で0回']),
+          row(['AIが最大点数より少なめをすすめた', less.length, '—'])
+        ]) + note(`追加候補を100円ずつ買っていたら、${yen(exCost)}使って${yen(exRet)}戻りでした（回収率${pc(exRet, exCost)}%）。${rp.length < 30 ? `まだ${rp.length}レースなので参考程度です。` : pc(exRet, exCost) >= 100 ? '追加候補はプラスなので、最大点数を増やすか、追加候補も買う価値があります。' : '追加候補はマイナスなので、今の最大点数で十分です。'}`);
+      }
+      parts.push(s4);
 
       return `<details class="rounded-xl bg-navy-950/90 border border-sky-500/30 p-3 space-y-2" ${appState.aiCheckOpen ? 'open' : ''} ontoggle="appState.aiCheckOpen=this.open">
         <summary class="font-extrabold text-sky-300 cursor-pointer">🎯 AIの答え合わせ</summary>
@@ -3208,7 +3263,7 @@ ${text || '（なし）'}`;
 ・同じ傾向が3レース以上で見られるものだけを根拠にする。1〜2件の外れに合わせて直さない。データが少ないときは無理に変えず、ほぼそのまま返す。
 ・修正は最小限にする。既存のルールと矛盾するルールを足さず、その行を書き換える。全体の長さは今の1.3倍以内。
 ・「provisionalSummary」「bets」「S/A/B/C」など英語の項目名・記号・{点数} の表記はそのまま残す。
-・アプリ側で固定で指示している内容（貼り付けテキストの読み方、進入と枠の区別、穴狙い0〜6点を別枠で出すこと、最大点数）はプロンプトに書かない。
+・アプリ側で固定で指示している内容（貼り付けテキストの読み方、進入と枠の区別、穴狙い0〜6点を別枠で出すこと、最大点数、AIのおすすめ点数と追加候補）はプロンプトに書かない。
 ・common／p1／p2／p3 には修正後の全文を入れる（変えない部分も含めて全文）。変更しない欄は現在の文をそのまま入れる。
 ・findings には「何が問題か」「根拠になった結果（件数や例）」「どう直したか」を入れる。changeNotes には変更点を短く箇条書きで。
 ・回収率の改善を最優先にする。的中率だけを上げるために点数を増やしすぎない。
@@ -3823,6 +3878,7 @@ ${refLines.join('\n') || '（なし）'}`;
               <span class="px-2 py-1 rounded bg-black/30">合成的中率：<strong>${data.syntheticProb}%</strong></span>
               <span class="px-2 py-1 rounded bg-black/30">合成オッズ：<strong>${escapeHtml(data.syntheticOdds)}</strong></span>
             </div>
+            ${recPointsHtml(data)}
           </div>
           ${anaModeHtml(data)}
 
@@ -3864,6 +3920,8 @@ ${refLines.join('\n') || '（なし）'}`;
           </div>
 
           ${gapSummaryHtml(data)}
+
+          ${extraBetsHtml(data)}
 
           <!-- 穴狙い（別枠） -->
           ${data.anaDropped ? `<p class="text-[11px] text-amber-300/80">※ 的中率1%未満・300倍超の穴目${data.anaDropped}点は、アプリが外しました。</p>` : ''}
@@ -3930,7 +3988,7 @@ ${refLines.join('\n') || '（なし）'}`;
         `;
 
         // 資金配分シミュレーターを起動
-        initSimulatorFromBets((data.bets || []).slice(0, effMax()), (data.anaBets || []).slice(0, effAnaMax()));
+        initSimulatorFromBets((data.bets || []).slice(0, effMax()), (data.anaBets || []).slice(0, effAnaMax()), data.anaOnly ? [] : (data.extraBets || []));
         simSection.classList.remove('hidden');
 
         nextAction.innerHTML = `
@@ -3982,22 +4040,65 @@ ${refLines.join('\n') || '（なし）'}`;
       }
     }
 
+    // AIのおすすめ点数（最大点数との比較）
+    function recPointsHtml(data) {
+      if (!data || data.anaOnly) return '';
+      const n = recPointsNum(data);
+      if (n === null) return '';
+      const max = effMax();
+      const cmp = n > max ? `<span class="text-sky-300 font-bold">設定（${max}点）より多め</span>`
+        : n < max ? `<span class="text-slate-300">設定（${max}点）より少なめ</span>`
+        : `<span class="text-slate-300">設定どおり</span>`;
+      return `<p class="text-[11px] leading-relaxed pt-1"><span class="px-2 py-0.5 rounded bg-sky-900/70 text-sky-200 font-bold">🤖 AIのおすすめ：${n}点</span> ${cmp}${data.recPointsReason ? `｜${escapeHtml(data.recPointsReason)}` : ''}</p>`;
+    }
+
+    // 最大点数に入らなかった、AIのおすすめ追加候補
+    function extraBetsHtml(data) {
+      if (!data || data.anaOnly || !(data.extraBets || []).length) return '';
+      return `
+        <div class="space-y-1.5">
+          <h4 class="font-extrabold text-sky-300 text-xs sm:text-sm">➕ AIのおすすめ追加候補（${effMax()}点の外・${data.extraBets.length}点）</h4>
+          <p class="text-[11px] text-slate-400">取りこぼしが心配なときの候補です。下の資金配分で「買」にチェックすると買い目に入ります（初期はオフ）。</p>
+          <div class="table-wrap rounded-xl border border-sky-700/50">
+            <table class="w-full text-left border-collapse text-xs">
+              <tbody class="divide-y divide-slate-800 bg-navy-900/50 font-mono">
+                ${data.extraBets.map(bet => {
+                  const hasOdds = bet.actualOdds !== null && bet.actualOdds !== undefined && bet.actualOdds > 0;
+                  return `
+                    <tr>
+                      <td class="pt-2 px-1.5 whitespace-nowrap">${formatComboBadges(bet.combo)}</td>
+                      <td class="pt-2 px-1 text-right text-white font-bold">${bet.prob}%</td>
+                      <td class="pt-2 px-1.5 text-right text-slate-200">${hasOdds ? Number(bet.actualOdds).toFixed(1) + '倍' : '-'}</td>
+                    </tr>
+                    <tr class="!border-t-0"><td colspan="3" class="pb-2 pt-1 px-2 font-sans text-[11px] text-slate-300 leading-snug">${gapBadge(bet)}${escapeHtml(bet.note)}</td></tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }
+
     // =========================================================================
     // 7. 資金配分シミュレーター（均等・払戻均等・期待値傾斜＆トリガミ警告）
     // =========================================================================
-    function initSimulatorFromBets(bets, anaBets = []) {
+    function initSimulatorFromBets(bets, anaBets = [], extraBets = []) {
       // 手入力したオッズ・チェックは、同じ買い目なら引き継ぐ（レース切り替え時に消えないように）
       const prev = Object.fromEntries((appState.simBets || []).map(x => [x.combo, x]));
-      const mk = (b, isAna) => ({
+      const mk = (b, isAna, isExtra) => ({
         combo: b.combo,
         prob: Number(b.prob) || 10,
         odds: (b.actualOdds && b.actualOdds > 0) ? Number(b.actualOdds) : ((prev[b.combo] && prev[b.combo].odds) || Number(b.breakEvenOdds) || 10.0),
         ana: isAna,
-        // 初期値：本線は「買う」。穴目は「おまかせ」（本線と合わせて配分）なら「買う」、別枠指定なら「買わない」
-        checked: prev[b.combo] && typeof prev[b.combo].checked === 'boolean' ? prev[b.combo].checked : (!isAna || anaAuto())
+        extra: !!isExtra,
+        // 初期値：本線は「買う」。穴目は「おまかせ」（本線と合わせて配分）なら「買う」、別枠指定なら「買わない」。AIの追加候補は「買わない」
+        checked: prev[b.combo] && typeof prev[b.combo].checked === 'boolean' ? prev[b.combo].checked : (isExtra ? false : (!isAna || anaAuto()))
       });
       const mainCombos = new Set(bets.map(b => b.combo));
-      appState.simBets = [...bets.map(b => mk(b, false)), ...anaBets.filter(b => !mainCombos.has(b.combo)).map(b => mk(b, true))];
+      const anaList = anaBets.filter(b => !mainCombos.has(b.combo));
+      const usedCombos = new Set([...mainCombos, ...anaList.map(b => b.combo)]);
+      // 追加候補は「穴」と同じく絞り込みの対象外（ana: true）。表示は「追加」
+      appState.simBets = [...bets.map(b => mk(b, false)), ...anaList.map(b => mk(b, true)),
+        ...extraBets.filter(b => !usedCombos.has(b.combo)).map(b => mk(b, true, true))];
       document.getElementById('simBudget').value = document.getElementById('budgetInput').value || 6000;
       appState.narrowPrev = null;
       const nEl = document.getElementById('narrowN'); if (nEl) nEl.value = '';
@@ -4184,11 +4285,11 @@ ${refLines.join('\n') || '（なし）'}`;
         const isTorigami = on && payout < totalSpend;
 
         return `
-          <tr class="${on ? '' : 'opacity-45'} ${b.ana ? 'bg-amber-950/25' : ''}">
+          <tr class="${on ? '' : 'opacity-45'} ${b.extra ? 'bg-sky-950/30' : (b.ana ? 'bg-amber-950/25' : '')}">
             <td class="py-2 pl-1 pr-0 text-center">
               <input type="checkbox" ${on ? 'checked' : ''} onchange="updateSimCheck(${idx}, this.checked)" class="w-4 h-4 accent-emerald-500 align-middle">
             </td>
-            <td class="py-2 px-1 whitespace-nowrap">${b.ana ? '<span class="text-[9px] font-sans font-bold text-amber-300 block leading-none mb-0.5">穴</span>' : ''}${formatComboBadges(b.combo)}</td>
+            <td class="py-2 px-1 whitespace-nowrap">${b.extra ? '<span class="text-[9px] font-sans font-bold text-sky-300 block leading-none mb-0.5">追加</span>' : (b.ana ? '<span class="text-[9px] font-sans font-bold text-amber-300 block leading-none mb-0.5">穴</span>' : '')}${formatComboBadges(b.combo)}</td>
             <td class="py-2 px-1 text-right text-slate-300 whitespace-nowrap">${b.prob}%</td>
             <td class="py-2 px-1 text-right">
               <input type="text" inputmode="decimal" value="${b.odds >= 100 ? Math.round(b.odds) : b.odds.toFixed(1)}" onchange="updateSimOdds(${idx}, this.value)"
@@ -4448,7 +4549,7 @@ ${refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.09-3';
+    const APP_VERSION = '2026.12.11-1';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
