@@ -444,6 +444,18 @@
         </div>
       </div>
 
+      <!-- AIに相談（予想を見たうえで質問・情報を足して考え直してもらう） -->
+      <div id="chatSection" class="hidden glass-card rounded-2xl p-4 sm:p-5 border border-violet-500/40 space-y-3 shadow-xl">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-extrabold text-violet-300 text-sm">💬 AIに相談</h3>
+          <span class="text-[10px] text-slate-500">1回聞くごとにGeminiを1回使います</span>
+        </div>
+        <p class="text-[11px] text-slate-400 leading-relaxed">今の予想について質問したり、ほかで見た情報（例：「4号艇の調子がかなり良いらしい」）を伝えて考え直してもらえます。買い目を変える提案が出たら、ボタンで入れ替えられます（最初の予想は残ります）。</p>
+        <div id="chatLog" class="space-y-2"></div>
+        <textarea id="chatInput" rows="3" class="w-full rounded-xl bg-navy-900 border border-slate-700 text-white text-base px-3 py-2" placeholder="例：1号艇の1着で出たけど、4号艇の展示がかなり良かった。4号艇の頭はある？"></textarea>
+        <button id="chatSendBtn" onclick="sendChat()" class="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 active:scale-95 text-white text-sm font-extrabold">送信して相談する</button>
+      </div>
+
       <!-- 次フェーズへの誘導ボタン -->
       <div id="nextPhaseAction" class="flex justify-end"></div>
     </section>
@@ -2105,7 +2117,7 @@ ${fill(pr.p3)}`;
           finishAnaOnly(parsed);
           // 通常の予想は残しておき、「通常の予想に戻す」で戻せるようにする
           if (appState.reports[2] && !appState.reports[2].anaOnly) appState.reports.p2normal = appState.reports[2];
-        } else if (phase === 2) { filterAnaBets(parsed); trimAutoTotal(parsed); prepExtraBets(parsed); delete appState.reports.p2normal; }
+        } else if (phase === 2) { filterAnaBets(parsed); trimAutoTotal(parsed); prepExtraBets(parsed); delete appState.reports.p2normal; delete appState.reports.p2orig; }
         appState.reports[phase] = parsed;
 
         // フェーズ1ならロック保存
@@ -2541,6 +2553,10 @@ ${fill(pr.p3)}`;
           anaProbs: p2 ? (p2.anaBets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : [],
           // AIのおすすめ点数と、最大点数の外の追加候補（答え合わせ用）
           recPoints: recPointsNum(p2),
+          // 相談で買い目を入れ替えたときは、最初のAIの買い目も残す（あとでどちらが当たったか比べる）
+          chatRevised: !!(p2 && p2.chatRevised && appState.reports.p2orig),
+          aiBetsOrig: p2 && p2.chatRevised && appState.reports.p2orig ? (appState.reports.p2orig.bets || []).map(b => normCombo(b.combo)) : [],
+          chatCount: chatList().filter(m => m.role === 'user').length,
           anaSuggest: (p2 && p2.anaOnly ? (appState.reports.p2normal || {}).anaSuggest : (p2 || {}).anaSuggest) === true,
           extraProbs: p2 && !p2.anaOnly ? (p2.extraBets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : []
         }
@@ -2697,6 +2713,20 @@ ${fill(pr.p3)}`;
         ]) + note(sg.length < 30 ? `まだ${sg.length}レースなので参考程度です。` : '「穴狙い向き」のほうが1号艇負け・万舟の割合がはっきり高ければ、AIの判断は当てになります。');
       }
       parts.push(s5);
+
+      // 6. 相談で買い目を変えたレース：最初のAIの予想と比べて
+      const cr = list.filter(r => (r.review || {}).chatRevised);
+      let s6 = `<div class="font-bold text-slate-200">⑥ 相談で買い目を変えて良かった？</div>`;
+      if (!cr.length) s6 += note('相談で買い目を入れ替えたレースはまだありません。');
+      else {
+        const hitN = (f) => cr.filter(f).length;
+        const roi = (key) => { let st = 0, rt = 0; cr.forEach(r => { const b = r.review[key] || []; st += b.length * 100; if (b.includes(r.result)) rt += r.payoutPer100; }); return pc(rt, st); };
+        s6 += table(['', '的中', '100円ずつの回収率'], [
+          row(['最初のAIの予想', hitN(r => (r.review.aiBetsOrig || []).includes(r.result)), `${roi('aiBetsOrig')}%`]),
+          row(['相談で変えた買い目', hitN(r => (r.review.aiBets || []).includes(r.result)), `${roi('aiBets')}%`])
+        ]) + note(`${cr.length}レース。${cr.length < 10 ? 'まだ少ないので参考程度です。' : '変えた買い目のほうが良ければ、相談で足した情報は役に立っています。'}`);
+      }
+      parts.push(s6);
 
       return `<details class="rounded-xl bg-navy-950/90 border border-sky-500/30 p-3 space-y-2" ${appState.aiCheckOpen ? 'open' : ''} ontoggle="appState.aiCheckOpen=this.open">
         <summary class="font-extrabold text-sky-300 cursor-pointer">🎯 AIの答え合わせ</summary>
@@ -3771,6 +3801,10 @@ ${refLines.join('\n') || '（なし）'}`;
     }
 
     function renderStructuredReport(phase, data) {
+      renderStructuredReportBody(phase, data);
+      renderChat(phase);
+    }
+    function renderStructuredReportBody(phase, data) {
       const resultSection = document.getElementById('resultSection');
       const container = document.getElementById('reportContainer');
       const phaseBadge = document.getElementById('reportPhaseBadge');
@@ -4076,6 +4110,149 @@ ${refLines.join('\n') || '（なし）'}`;
           </div>
         `;
       }
+    }
+
+    // =========================================================================
+    // AIに相談（チャット）：今の予想と入力を見せたうえで、質問・追加情報に答えてもらう
+    // =========================================================================
+    function chatList() { return Array.isArray(appState.reports.chat) ? appState.reports.chat : (appState.reports.chat = []); }
+
+    function renderChat(phase) {
+      const sec = document.getElementById('chatSection');
+      if (!sec) return;
+      const p = phase || appState.currentPhase;
+      if (!(p === 1 || p === 2) || !appState.reports[p]) { sec.classList.add('hidden'); return; }
+      sec.classList.remove('hidden');
+      const p2 = appState.reports[2];
+      const log = chatList().map((m, i) => {
+        if (m.role === 'user') return `<div class="ml-8 rounded-xl bg-navy-800 border border-slate-700 px-3 py-2 text-xs text-slate-100 whitespace-pre-wrap">${escapeHtml(m.text)}</div>`;
+        const bets = (m.bets || []);
+        const canApply = bets.length && p2 && !p2.anaOnly && appState.currentPhase === 2;
+        return `<div class="mr-4 rounded-xl bg-violet-950/50 border border-violet-500/40 px-3 py-2 text-xs text-slate-100 space-y-2">
+          <div class="whitespace-pre-wrap leading-relaxed">${escapeHtml(m.text)}</div>
+          ${bets.length ? `<div class="space-y-1">
+            <div class="text-[11px] font-bold text-violet-300">提案の買い目（${bets.length}点）</div>
+            ${bets.map(b => `<div class="flex items-start gap-2"><span class="shrink-0">${formatComboBadges(b.combo)}</span><span class="font-mono text-white">${b.prob}%</span><span class="text-[11px] text-slate-300">${escapeHtml(b.note || '')}</span></div>`).join('')}
+            ${m.applied ? `<div class="text-[11px] text-emerald-300 font-bold">✅ この買い目に入れ替えました</div>`
+              : canApply ? `<button onclick="applyChatBets(${i})" class="w-full py-2 rounded-lg bg-violet-600 text-white text-xs font-extrabold active:scale-95">この買い目に入れ替える</button>`
+              : `<div class="text-[11px] text-slate-400">入れ替えはフェーズ2（展示後）の予想があるときにできます。</div>`}
+          </div>` : ''}
+        </div>`;
+      }).join('');
+      const back = p2 && appState.reports.p2orig && appState.currentPhase === 2
+        ? `<button onclick="restoreChatOrig()" class="w-full py-2 rounded-lg bg-navy-800 border border-slate-600 text-slate-200 text-xs font-bold">最初のAIの予想に戻す</button>` : '';
+      document.getElementById('chatLog').innerHTML = log + back;
+    }
+
+    function chatSchema() {
+      const S = { type: 'STRING' }, N = { type: 'NUMBER' };
+      return {
+        type: 'OBJECT',
+        properties: {
+          answer: S,
+          change: S,
+          bets: { type: 'ARRAY', items: { type: 'OBJECT', properties: { combo: S, prob: N, note: S }, required: ['combo', 'prob', 'note'] } }
+        },
+        required: ['answer', 'change', 'bets']
+      };
+    }
+
+    function chatPrompt(question) {
+      const cut = (o, n) => { const t = typeof o === 'string' ? o : JSON.stringify(o || ''); return t.length > n ? t.slice(0, n) + '…（以下略）' : t; };
+      const strip = (r) => { if (!r) return null; const { chat, ...rest } = r; return rest; };
+      const p2 = appState.reports[2];
+      const hist = chatList().slice(-8).map(m => `${m.role === 'user' ? 'ユーザー' : 'AI'}：${m.text}${m.bets && m.bets.length ? `（提案：${m.bets.map(b => b.combo).join(', ')}）` : ''}`).join('\n');
+      return `あなたは競艇（ボートレース）三連単の予想の相談役です。下の「今の予想」と入力データを見たうえで、ユーザーの質問や追加情報に答えてください。
+
+【答え方】
+・平易な日本語で、結論を先に、3〜6文程度で答える。専門用語はなるべく使わない。
+・ユーザーが伝えた情報（例：「4号艇の調子が良いらしい」）は、展示・ST・モーター・選手の成績など入力データで裏付けがあるかを確かめてから使う。裏付けが無い、またはデータと食い違うときは、そう伝えたうえで予想を変えない。意見に合わせるためだけに買い目を変えない。
+・確率は控えめに付ける（全国の1号艇1着率は約55%が目安）。probは%の数字（12%なら12）。
+・1号艇以外を1着にするときは、まくりなら1号艇を2着に寄せず、すぐ外の艇と内側の艇を中心に、差し・まくり差しなら1号艇を2着の中心にする。機力・選手の力が劣る艇は外す。
+・change は「なし」「追加」「入れ替え」のどれか。買い目を変えないなら「なし」にして bets は空の配列 []。変えるなら、変えた後の買い目全体（今の買い目から残す目も含める）を bets に最大${effMax()}点、組番は「1-2-3」の形で、noteに一言の理由。
+・アプリの直し方やプロンプトの書き換えの相談には答えず、「それは開発の相談でお願いします」と返す。
+
+【レース】${appState.reports[1] ? appState.reports[1].raceHeader || '' : ''} ${p2 ? p2.raceHeader || '' : ''}
+【展示前ロック】${appState.lockedPhase1Summary || '（なし）'}
+【今の予想（フェーズ2・展示後）】${p2 ? cut(strip(p2), 6000) : '（まだありません）'}
+【フェーズ1（展示前）の分析】${cut(strip(appState.reports[1]), 4000)}
+【貼り付けテキスト（展示前）】${cut((appState.memos || {})[1] || '', 3000)}
+【貼り付けテキスト（展示後）】${cut((appState.memos || {})[2] || '', 3000)}
+【これまでの相談】
+${hist || '（なし）'}
+
+【ユーザーの今回の質問・情報】
+${question}`;
+    }
+
+    async function sendChat() {
+      const input = document.getElementById('chatInput');
+      const q = (input.value || '').trim();
+      if (!q) { showToast('相談したいことを入れてください', 'warn'); return; }
+      if (!appState.apiKey) { showToast('先にGemini APIキーを設定してください', 'warn'); openModal('settingsModal'); return; }
+      if (appState.busy) { showToast('ほかの分析が終わってから送ってください', 'warn'); return; }
+      const btn = document.getElementById('chatSendBtn');
+      appState.memos[appState.currentPhase] = document.getElementById('memoInput').value;
+      const prompt = chatPrompt(q);
+      chatList().push({ role: 'user', text: q, t: Date.now() });
+      input.value = '';
+      renderChat();
+      btn.disabled = true; appState.busy = true;
+      btn.textContent = 'AIが考えています…';
+      try {
+        const r = await geminiJson(prompt, [], chatSchema());
+        const raw = Array.isArray(r.bets) ? r.bets : [];
+        // probが全部1以下なら小数（0.12＝12%）とみなす（本線の単位そろえと同じ考え方）
+        const frac = looksFraction(raw, 'prob');
+        const bets = raw.map(b => ({ combo: normCombo(b.combo), prob: (n => n == null ? null : frac ? Math.round(n * 1000) / 10 : n)(probNum(b.prob)), note: String(b.note || '') }))
+          .filter(b => /^[1-6]-[1-6]-[1-6]$/.test(b.combo) && new Set(b.combo.split('-')).size === 3 && b.prob != null)
+          .filter((b, i, a) => a.findIndex(x => x.combo === b.combo) === i).slice(0, effMax());
+        const change = String(r.change || '');
+        chatList().push({ role: 'ai', text: String(r.answer || '（答えがありませんでした）'), bets: /なし/.test(change) ? [] : bets, t: Date.now() });
+      } catch (err) {
+        console.error(err);
+        chatList().pop();
+        input.value = q;
+        showToast(`相談できませんでした: ${err.message}`, 'error');
+      } finally {
+        btn.disabled = false; appState.busy = false;
+        btn.textContent = '送信して相談する';
+        renderChat();
+        saveCurrentRace();
+      }
+    }
+
+    // 相談で出た買い目に入れ替える（最初のAIの予想は p2orig に残す）
+    function applyChatBets(i) {
+      const m = chatList()[i];
+      const p2 = appState.reports[2];
+      if (!m || !p2 || !(m.bets || []).length) return;
+      if (!appState.reports.p2orig) appState.reports.p2orig = JSON.parse(JSON.stringify({ ...p2, chat: undefined }));
+      const oddsOf = Object.fromEntries([...(p2.bets || []), ...(p2.extraBets || [])].map(b => [normCombo(b.combo), b.actualOdds]));
+      const nb = m.bets.map(b => ({ combo: b.combo, prob: b.prob, breakEvenOdds: Math.round(1000 / b.prob) / 10, actualOdds: oddsOf[b.combo] ?? null, note: `💬 ${b.note}` }));
+      const used = new Set(nb.map(b => b.combo));
+      appState.reports[2] = {
+        ...p2, bets: nb, chatRevised: true,
+        extraBets: (p2.extraBets || []).filter(b => !used.has(normCombo(b.combo))),
+        totalPoints: nb.length,
+        syntheticProb: Math.round(nb.reduce((a, b) => a + b.prob, 0) * 10) / 10
+      };
+      chatList().forEach(x => { x.applied = false; });
+      m.applied = true;
+      renderStructuredReport(2, appState.reports[2]);
+      saveCurrentRace();
+      showToast('相談の買い目に入れ替えました', 'success');
+    }
+
+    function restoreChatOrig() {
+      const o = appState.reports.p2orig;
+      if (!o) return;
+      appState.reports[2] = o;
+      delete appState.reports.p2orig;
+      chatList().forEach(x => { x.applied = false; });
+      renderStructuredReport(2, o);
+      saveCurrentRace();
+      showToast('最初のAIの予想に戻しました', 'info');
     }
 
     // AIのおすすめ点数（最大点数との比較）
@@ -4587,7 +4764,7 @@ ${refLines.join('\n') || '（なし）'}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.11-3';
+    const APP_VERSION = '2026.12.11-4';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
