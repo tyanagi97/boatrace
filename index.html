@@ -1032,7 +1032,7 @@
       const seen = new Set();
       d.extraBets = d.extraBets.filter(b => {
         const c = normCombo(b && b.combo);
-        if (!/^[1-6]-[1-6]-[1-6]$/.test(c) || used.has(c) || seen.has(c)) return false;
+        if (!isValidCombo(c) || used.has(c) || seen.has(c)) return false;
         seen.add(c); return true;
       }).slice(0, EXTRA_MAX);
     }
@@ -1668,6 +1668,20 @@
       const v = (arr || []).map(b => probNum(b[key])).filter(n => n != null);
       return v.length > 0 && v.every(n => n <= 1);
     }
+    // 同じ艇が2回出る目（例：1-3-1）や形の崩れた組番を外す（AIがまれに出すため）
+    function isValidCombo(c) { return /^[1-6]-[1-6]-[1-6]$/.test(c) && new Set(c.split('-')).size === 3; }
+    function dropBadCombos(d) {
+      if (!d) return;
+      let n = 0;
+      ['bets', 'anaBets', 'extraBets'].forEach(k => {
+        if (!Array.isArray(d[k])) return;
+        const before = d[k].length;
+        d[k] = d[k].filter(b => b && isValidCombo((String(b.combo || '').match(/[1-6]/g) || []).join('-')));
+        n += before - d[k].length;
+      });
+      if (n) d.badComboDropped = n;
+    }
+
     function normProbUnits(d) {
       if (!d) return false;
       let changed = false;
@@ -2113,6 +2127,7 @@ ${fill(pr.p3)}`;
       try {
         const parsed = await geminiJson(buildPrompt(phase), imgs, getResponseSchema(phase));
         normProbUnits(parsed);
+        dropBadCombos(parsed);
         if (appState.anaOnlyReq) {
           finishAnaOnly(parsed);
           // 通常の予想は残しておき、「通常の予想に戻す」で戻せるようにする
@@ -4764,7 +4779,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.11-4';
+    const APP_VERSION = '2026.12.11-5';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
