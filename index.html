@@ -308,6 +308,10 @@
             </select>
           </label>
         </div>
+        <label class="flex items-center gap-2 rounded-xl bg-navy-900 border border-amber-500/40 px-3 py-2 cursor-pointer select-none">
+          <input type="checkbox" id="raceFastCheck" onchange="onRaceOptChange()" class="w-5 h-5 accent-amber-500 shrink-0">
+          <span class="text-xs font-bold text-amber-200">⚡ 急ぎモード（締切が近いとき。買い目と短い理由だけ出す）</span>
+        </label>
         <p class="text-[10px] text-slate-500">資金が少ないときは「今回の点数」で絞れます。このレースだけに効き、プロンプト内の点数指示より優先します。本線と穴目は混ぜずに、どちらか一方で出します。穴狙い向きのレースは、フェーズ2の結果でAIが知らせます。</p>
       </div>
 
@@ -377,6 +381,10 @@
           <input type="checkbox" id="noBuyCheck" onchange="setNoBuy(this.checked)" class="w-5 h-5 accent-rose-500 shrink-0">
           <span class="text-xs sm:text-sm font-bold text-slate-200">🚫 このレースは買わない（見送りとして記録）</span>
         </label>
+        <div id="noBuyReasonBox" class="hidden flex gap-1.5 -mt-1">
+          <button type="button" id="noBuyReason-late" onclick="setNoBuyReason('late')" class="flex-1 py-2 rounded-lg text-xs font-bold border">⏰ 間に合わなかった</button>
+          <button type="button" id="noBuyReason-skip" onclick="setNoBuyReason('skip')" class="flex-1 py-2 rounded-lg text-xs font-bold border">🙅 あえて見送り</button>
+        </div>
 
         <!-- 買い目を絞る（アプリ内で並べ替えるだけ・AIには聞き直さない） -->
         <div class="rounded-xl bg-navy-950/80 border border-sky-500/30 px-3 py-2.5 space-y-2">
@@ -1005,6 +1013,7 @@
 
     // ---- レースごとの個別指示（資金の都合で点数を絞る など） ----
     function raceOpt(key) {
+      if (key === 'fast') { const c = document.getElementById('raceFastCheck'); return c && c.checked ? '1' : ''; }
       const el = document.getElementById(key === 'points' ? 'racePointsSelect' : 'raceAnaSelect');
       return el ? el.value : '';
     }
@@ -1013,16 +1022,12 @@
       const n = parseInt(raceOpt('points'), 10);
       return n >= 1 && n <= 20 ? n : appState.maxPoints;
     }
-    // 本線と穴目を混ぜて出す「おまかせ」は 2026.12.11-2 で廃止（本線か穴狙いのどちらか一方で出す）。古い保存値のために関数は残す
-    function anaAuto() { return raceOpt('ana') === 'auto'; }
+    // 本線と穴目を混ぜて出す「おまかせ」「穴目1〜3点」は廃止（本線か穴狙いのどちらか一方で出す）
+    function anaAuto() { return false; }
     // 「最初から穴狙いだけ」：フェーズ2の分析ボタンで穴狙いモードを使う
     function anaOnlyPreset() { return raceOpt('ana') === 'only'; }
-    // 今回の穴目の最大点数（おまかせ＝最大点数まで（本線と合計で）、'0'＝出さない、'1'〜'3'＝別枠で指定点数まで）
-    function effAnaMax() {
-      const v = raceOpt('ana');
-      // 通常の予想では穴目を出さない（穴を狙うときは穴狙いモードで穴目だけを出す）
-      return v === 'auto' ? effMax() : /^[1-3]$/.test(v) ? parseInt(v, 10) : 0;
-    }
+    // 通常の予想では穴目を出さない（穴を狙うときは穴狙いモードで穴目だけを bets に出す）
+    function effAnaMax() { return 0; }
     // AIのおすすめ点数が最大点数を超えたときの追加候補（最大点数の外。シミュレーターでは初期オフ）
     const EXTRA_MAX = 6;
     function prepExtraBets(d) {
@@ -1039,16 +1044,6 @@
     function recPointsNum(d) {
       const v = Number(d && d.recPoints);
       return d && d.recPoints !== undefined && d.recPoints !== null && d.recPoints !== '' && isFinite(v) && v > 0 ? Math.round(v) : null;
-    }
-
-    // おまかせのとき、本線＋穴目が最大点数を超えたら、的中率の低い穴目から外す
-    function trimAutoTotal(d) {
-      if (!d || !anaAuto() || !Array.isArray(d.anaBets)) return;
-      const room = Math.max(0, effMax() - Math.min((d.bets || []).length, effMax()));
-      if (d.anaBets.length <= room) return;
-      const keep = d.anaBets.slice().sort((a, b) => (probNum(b.prob) || 0) - (probNum(a.prob) || 0)).slice(0, room);
-      d.anaTrimmed = d.anaBets.length - keep.length;
-      d.anaBets = d.anaBets.filter(b => keep.includes(b));
     }
 
     function updateMaxPointsLabels() {
@@ -2007,39 +2002,37 @@ ${fill(pr.p1)}`;
 フェーズ1のロック内容：${appState.lockedPhase1Summary || '（未実施。今回の画像のみで判断）'}
 
 ${fill(pr.p2)}
-
+${raceOpt('fast') ? `
+【⚡急ぎモード（今回だけ・締切が近い）】
+・買い目（bets）・finalVerdict・prob・オッズを最優先で正確に出す。
+・文章の項目（verdictReason・dbCheckMemo・adoptedChanges・ignoredNoise・prePostShift・finalScenarioDesc・roleAssignment・updatedProbSummary・cutBetsReason・upsetReason・recPointsReason・anaSuggestReason・各noteなど）は、それぞれ20字以内の短い一言にする。説明は省いてよい。
+・考える手順は短くし、すぐに結論を出す。
+` : ''}
 ${appState.anaOnlyReq ? `【穴狙いモード（今回だけ・上のプロンプトの本線の組み方より優先する）】
 ・ユーザーは本命のオッズが安いため、穴目だけを買いたい。bets には穴目だけを最大${effMax()}点入れる。anaBets は空の配列 [] にする。
 ・実オッズ${ANA_MIN_ODDS}倍未満の目は入れない。オッズが分からないときは、1号艇が1着で2・3着も人気の艇という本命の目は入れない。
 ・根拠は必須：展示・ST・進入・機力・風などから、1号艇が負ける、または人気薄が2・3着に来る具体的な展開がある目だけを選び、noteに根拠を書く。
 ・オッズが高いという理由だけで選ばない。一番不人気の目は強い根拠が無い限り選ばない。probは市場の確率（約75÷オッズ％）の2倍を超えない。probが1%未満の目、実オッズ300倍超の目は選ばない。
 ・根拠のある目が少なければ点数を減らしてよい。全く無ければ bets を空にし、finalVerdict を「C（見送り）」にして理由を書く。
-・finalVerdict は穴狙いとしての勝負度。verdictReason に、どんな展開で穴が来ると見たかを書く。` : effAnaMax() === 0 ? `【穴狙い】
+・finalVerdict は穴狙いとしての勝負度。verdictReason に、どんな展開で穴が来ると見たかを書く。` : `【穴目】
 ・今回は穴目を出さない。anaBetsは空の配列 [] にする。点数は本線（裏目を含む）に使う。
 【穴狙いに切り替えるべきか（AIが判断する）】
 ・ユーザーは、このレースを本線で買うか、穴狙いに切り替えるかを自分では判断できない。次の両方を満たすときだけ anaSuggest を true にし、anaSuggestReason に理由を一言書く（例：「1号艇のST遅れと展示最下位。本命は3倍台で妙味が薄い」）。
  - 展示・ST・進入・機力・風などから、1号艇が1着を外す具体的な根拠がある（荒れ度30%以上が目安）。
  - 本命の目のオッズが安く、本線で買っても回収が見込みにくい。
-・それ以外は false にし、anaSuggestReason は空にする。迷うときは false。` : anaAuto() ? `【本線と穴目の配分（AIが決める）】
-・本線（bets）と穴目（anaBets）は合わせて最大${effMax()}点。betsと重複させない。
-・配分は荒れ度（upsetPct）と展示・進入・STで決める。目安：
- - 荒れ度15%未満：穴目0点。本線に点数を使う。
- - 15〜30%：穴目0〜1点。
- - 30〜50%：本線を減らし、穴目2〜3点まで。
- - 50%以上：本線をさらに減らし、穴目を増やしてよい（本線は最低2点残す）。
-・荒れ度が高くても、根拠のある穴目が無ければ0点にして本線だけでよい。点数を埋めるために穴目を足さない。
-・prePostShiftに配分の理由を一言書く（例：「荒れ度40%のため本線4点・穴2点」）。` : `【穴狙い（別枠）】
-・betsとは別に、配当妙味のある穴目を最大${effAnaMax()}点 anaBets に入れる（betsと重複させない。点数はbetsの最大点数に含めない）。
-・条件に合う目が無ければ0点（空の配列 []）でよい。無理に出さない。`}
-${appState.anaOnlyReq || effAnaMax() === 0 ? '' : `【穴目の条件】
-・選んでよいのは「展示・ST・機力・進入などに、その展開が起こる具体的な根拠がある目」だけ。noteに根拠を簡潔に書く。
-・オッズが高いという理由だけで選ばない。オッズ表で一番不人気の目や高配当順の上位の目（大外の艇が1・2着に来る目など）は、強い根拠が無い限り選ばない。
-・probは控えめに見積もる。オッズから見た市場の確率（約75÷オッズ％）の2倍を超える値にしない。probが1%未満の目は選ばない。実オッズ300倍を超える目は選ばない。
-・prob・breakEvenOdds・actualOddsの書き方はbetsと同じ。`}
+・それ以外は false にし、anaSuggestReason は空にする。迷うときは false。`}
+${appState.anaOnlyReq ? '' : `【勝負度（finalVerdict）の基準（固定）】
+・勝負度は「このレースにお金をかける価値」の目安。ほとんどのレースを同じ評価にしない。目安の割合はS 1割・A 3割・B 4割・C 2割。
+ - S：本線の合成的中率が45%以上で、本線の半分以上の目がオッズより当たりやすい（probが75÷実オッズの1.3倍以上）。展示・進入も予想どおり。
+ - A：本線の合成的中率が35%以上で、オッズに見合っている。
+ - B：合成的中率が25〜35%、または本命が売れすぎていて妙味が薄い。少額か点数を絞って買う。
+ - C：合成的中率が25%未満、展示で予想が崩れた、進入が読めないなど。見送り候補。
+・オッズが無いときは、合成的中率と展示・進入の確かさだけで決める。verdictReason に、どの基準に当てはめたかを一言入れる。
+`}
 ${appState.anaOnlyReq ? '' : `【AIのおすすめ点数】
-・最大点数（${effMax()}点）とは別に、点数の制限が無いとしたら、このレースで当たりやすさと回収のバランスが一番良い点数（本線＋穴目の合計）をrecPointsに整数で入れ、理由をrecPointsReasonに一言書く（例：「2・3着が混戦なので8点」「頭も2着も堅いので3点」）。
-・recPointsが最大点数以下なら、betsとanaBetsの合計をその点数にし、extraBetsは空の配列 [] にする。
-・recPointsが最大点数より多いときは、最大点数に入りきらなかった目を当たりやすい順にextraBetsに入れる（最大${EXTRA_MAX}点。betsとanaBetsとは重複させない）。書き方はbetsと同じ。
+・最大点数（${effMax()}点）とは別に、点数の制限が無いとしたら、このレースで当たりやすさと回収のバランスが一番良い本線の点数をrecPointsに整数で入れ、理由をrecPointsReasonに一言書く（例：「2・3着が混戦なので8点」「頭も2着も堅いので3点」）。
+・recPointsが最大点数以下なら、betsをその点数にし、extraBetsは空の配列 [] にする。
+・recPointsが最大点数より多いときは、最大点数に入りきらなかった目を当たりやすい順にextraBetsに入れる（最大${EXTRA_MAX}点。betsとは重複させない）。書き方はbetsと同じ。
 ・点数を増やすために、根拠の薄い目は足さない。`}`;
       }
       return `${head}
@@ -2132,7 +2125,7 @@ ${fill(pr.p3)}`;
           finishAnaOnly(parsed);
           // 通常の予想は残しておき、「通常の予想に戻す」で戻せるようにする
           if (appState.reports[2] && !appState.reports[2].anaOnly) appState.reports.p2normal = appState.reports[2];
-        } else if (phase === 2) { filterAnaBets(parsed); trimAutoTotal(parsed); prepExtraBets(parsed); delete appState.reports.p2normal; delete appState.reports.p2orig; }
+        } else if (phase === 2) { filterAnaBets(parsed); prepExtraBets(parsed); delete appState.reports.p2normal; delete appState.reports.p2orig; }
         appState.reports[phase] = parsed;
 
         // フェーズ1ならロック保存
@@ -2260,11 +2253,12 @@ ${fill(pr.p3)}`;
       if (okVariant) variants = [...variants.filter(v => v.name === okVariant), ...variants.filter(v => v.name !== okVariant)];
       // AIの「考える量」（速さ優先なら少なめ）
       const thinkKey = `br_nothink_${appState.model}`;
-      let useThink = appState.speed !== 'medium' && !localStorage.getItem(thinkKey);
+      const speedNow = raceOpt('fast') && appState.currentPhase === 2 ? 'low' : appState.speed;
+      let useThink = speedNow !== 'medium' && !localStorage.getItem(thinkKey);
       const thinkCfg = () => {
         if (!useThink) return null;
-        if (/gemini-2\./.test(appState.model)) return { thinkingBudget: appState.speed === 'low' ? 1024 : 8192 };
-        return { thinkingLevel: appState.speed };
+        if (/gemini-2\./.test(appState.model)) return { thinkingBudget: speedNow === 'low' ? 1024 : 8192 };
+        return { thinkingLevel: speedNow };
       };
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${appState.model}:generateContent?key=${encodeURIComponent(appState.apiKey)}`;
       let data = null;
@@ -2562,6 +2556,7 @@ ${fill(pr.p3)}`;
           stTop: oneDigit(res.stTop), stTopFinish: oneDigit(res.stTopFinish),
           upset1: upsetNum(appState.reports[1]), upset2: upsetNum(p2),
           noBuy: !!appState.noBuy,
+          noBuyReason: appState.noBuy ? (appState.noBuyReason || 'late') : '',
           anaOnly: !!(p2 && p2.anaOnly),
           // AIが出した的中率・オッズ（答え合わせ用）
           aiProbs: p2 ? (p2.bets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : [],
@@ -2682,20 +2677,23 @@ ${fill(pr.p3)}`;
       }
       parts.push(s2);
 
-      // 3. 見送ったレース：AIの本線を100円ずつ買っていたら
+      // 3. 買わなかったレース：AIの本線を100円ずつ買っていたら（間に合わなかった／あえて見送りを分ける）
       const skipped = list.filter(r => r.stake === 0 && ((r.review || {}).aiBets || []).length);
       const bought = list.filter(r => r.stake > 0);
-      let s3 = `<div class="font-bold text-slate-200">③ 見送りは正しかった？</div>`;
-      if (!skipped.length) s3 += note('見送ったレースの記録はまだありません。');
+      const sim = (arr) => { let st = 0, rt = 0, hit = 0; arr.forEach(r => { st += r.review.aiBets.length * 100; if (r.review.aiBets.includes(r.result)) { hit++; rt += r.payoutPer100; } }); return { st, rt, hit }; };
+      const late = skipped.filter(r => r.review.noBuyReason !== 'skip');
+      const skip = skipped.filter(r => r.review.noBuyReason === 'skip');
+      const lateS = sim(late), skipS = sim(skip);
+      let s3 = `<div class="font-bold text-slate-200">③ 買わなかったレース（仮にAIの本線を買っていたら）</div>`;
+      if (!skipped.length) s3 += note('買わなかったレースの記録はまだありません。');
       else {
-        let st = 0, rt = 0, hit = 0;
-        skipped.forEach(r => { const n = r.review.aiBets.length; st += n * 100; if (r.review.aiBets.includes(r.result)) { hit++; rt += r.payoutPer100; } });
         const bst = bought.reduce((a, r) => a + r.stake, 0), brt = bought.reduce((a, r) => a + r.ret, 0);
-        const sroi = pc(rt, st);
+        const roiCell = (x) => { const v = pc(x.rt, x.st); return `<span class="${v >= 100 ? 'text-emerald-300' : 'text-rose-400'}">${v}%</span>`; };
         s3 += table(['', '件数', '的中', '回収率'], [
-          row(['見送ったレース（仮に買った場合）', skipped.length, hit, `<span class="${sroi >= 100 ? 'text-emerald-300' : 'text-rose-400'}">${sroi}%</span>`]),
+          late.length ? row(['⏰ 間に合わなかった', late.length, lateS.hit, roiCell(lateS)]) : '',
+          skip.length ? row(['🙅 あえて見送り', skip.length, skipS.hit, roiCell(skipS)]) : '',
           bought.length ? row(['実際に買ったレース', bought.length, bought.filter(r => r.hit).length, `${pc(brt, bst)}%`]) : ''
-        ].filter(Boolean)) + note(`見送ったレースでAIの本線を100円ずつ買っていたら、${yen(st)}使って${yen(rt)}戻り、収支${rt - st >= 0 ? '+' : ''}${yen(rt - st)}でした。${skipped.length < 10 ? 'まだ件数が少ないので参考程度です。' : sroi >= 100 ? '見送りで逃したレースのほうが成績が良いので、見送りが多すぎるかもしれません。' : '見送りで損を避けられています。'}`);
+        ].filter(Boolean)) + note(`${late.length ? `間に合わなかったレースでAIの本線を100円ずつ買っていたら、収支${lateS.rt - lateS.st >= 0 ? '+' : ''}${yen(lateS.rt - lateS.st)}でした。急ぎモードや、早めのフェーズ1で取りこぼしを減らせます。` : ''}${skip.length >= 10 ? (pc(skipS.rt, skipS.st) >= 100 ? '　あえて見送ったレースのほうが成績が良いので、見送りが多すぎるかもしれません。' : '　あえての見送りで損を避けられています。') : ''}（理由を選べるのは2026.12.11-7からで、それより前の見送りは「間に合わなかった」に入れています）`);
       }
       parts.push(s3);
 
@@ -2743,9 +2741,31 @@ ${fill(pr.p3)}`;
       }
       parts.push(s6);
 
+      // 7. 勝負度ごとの成績（AIの本線を100円ずつ買った場合）
+      const vd = list.filter(r => r.verdict && ((r.review || {}).aiBets || []).length);
+      const vg = {};
+      vd.forEach(r => { const k = String(r.verdict).trim().charAt(0).toUpperCase(); if (!'SABC'.includes(k)) return; (vg[k] = vg[k] || []).push(r); });
+      let s7 = `<div class="font-bold text-slate-200">⑦ 勝負度は当てになる？（AIの本線を100円ずつ）</div>`;
+      if (!vd.length) s7 += note('まだ記録がありません。');
+      else {
+        s7 += table(['勝負度', '件数', '的中率', '回収率'], 'SABC'.split('').filter(k => vg[k]).map(k => { const x = sim(vg[k]); return row([k, vg[k].length, `${pc(x.hit, vg[k].length)}%`, `${pc(x.rt, x.st)}%`]); }))
+          + note('S・Aほど的中率と回収率が高ければ、勝負度は当てになります。基準をはっきりさせたのは2026.12.11-7からです。');
+      }
+      parts.push(s7);
+
+      // 一番上の要点（3行）
+      const tips = [];
+      const recent = list.filter(r => ((r.review || {}).aiBets || []).length).sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')) || (Number(String(y.id || '').replace(/\D/g, '')) || 0) - (Number(String(x.id || '').replace(/\D/g, '')) || 0)).slice(0, 30);
+      if (recent.length) { const x = sim(recent); tips.push(`直近${recent.length}レースのAIの本線：的中${pc(x.hit, recent.length)}%・100円ずつの回収率${pc(x.rt, x.st)}%`); }
+      if (late.length && lateS.rt > lateS.st) tips.push(`⏰ 間に合わなかった${late.length}レースで、AIの本線なら${yen(lateS.rt - lateS.st)}のプラスでした。急ぎモードがおすすめです`);
+      if (vd.length >= 10) { const top = Object.entries(vg).sort((a, b) => b[1].length - a[1].length)[0]; if (top && top[1].length / vd.length >= 0.8) tips.push(`勝負度の${Math.round(top[1].length / vd.length * 100)}%が「${top[0]}」で、まだ差がついていません`); }
+      if (races.length >= 30) { const exp = races.reduce((a, r) => a + r.review.aiProbs.reduce((x, b) => x + (b.p || 0), 0), 0) / 100; const act = races.filter(r => r.review.aiProbs.some(b => b.c === r.result)).length; const ratio = exp ? act / exp : 0; tips.push(ratio < 0.8 ? '⚠️ AIは的中率を高く見すぎています' : ratio > 1.25 ? 'AIの的中率は控えめ（実際はもっと当たっている）' : 'AIの的中率の見込みはほぼ正確です'); }
+      const summary = tips.length ? `<ul class="text-xs text-slate-100 space-y-1 list-disc pl-4">${tips.slice(0, 3).map(t => `<li>${t}</li>`).join('')}</ul>` : note('記録がたまると、ここに要点が出ます。');
+      const sections = parts.map(p => p.replace(/^<div class="font-bold text-slate-200">([\s\S]*?)<\/div>/, (m, t) => `<details class="rounded-lg bg-navy-900/60 border border-slate-800 px-2.5 py-2"><summary class="font-bold text-slate-200 text-xs cursor-pointer">${t}</summary><div class="space-y-2 pt-2">`) + '</div></details>');
+
       return `<details class="rounded-xl bg-navy-950/90 border border-sky-500/30 p-3 space-y-2" ${appState.aiCheckOpen ? 'open' : ''} ontoggle="appState.aiCheckOpen=this.open">
         <summary class="font-extrabold text-sky-300 cursor-pointer">🎯 AIの答え合わせ</summary>
-        <div class="space-y-3 pt-2">${parts.join('')}</div></details>`;
+        <div class="space-y-2 pt-2"><div class="rounded-lg bg-sky-950/40 border border-sky-700/40 p-2.5 space-y-1"><div class="text-[11px] font-bold text-sky-300">要点</div>${summary}</div>${sections.join('')}</div></details>`;
     }
 
     // 改善分析に渡す答え合わせの一行
@@ -4452,16 +4472,34 @@ ${question}`;
     // 「買わない」チェック：オンなら購入0円・見送りとして記録する
     function setNoBuy(on) {
       appState.noBuy = !!on;
+      if (appState.noBuy && !appState.noBuyReason) appState.noBuyReason = 'late';
       const cb = document.getElementById('noBuyCheck');
       if (cb) cb.checked = appState.noBuy;
       recalcSimulation();
       saveCurrentRace();
     }
 
+    // 見送りの理由（間に合わなかった／あえて見送り）
+    function setNoBuyReason(v) {
+      appState.noBuyReason = v === 'skip' ? 'skip' : 'late';
+      renderNoBuyReason();
+      saveCurrentRace();
+    }
+    function renderNoBuyReason() {
+      const box = document.getElementById('noBuyReasonBox');
+      if (!box) return;
+      box.classList.toggle('hidden', !appState.noBuy);
+      ['late', 'skip'].forEach(k => {
+        const b = document.getElementById(`noBuyReason-${k}`);
+        if (b) b.className = `flex-1 py-2 rounded-lg text-xs font-bold border ${appState.noBuyReason === k ? 'bg-rose-600 border-rose-400 text-white' : 'bg-navy-900 border-slate-700 text-slate-300'}`;
+      });
+    }
+
     function recalcSimulation() {
       const all = appState.simBets;
       const cb = document.getElementById('noBuyCheck');
       if (cb) cb.checked = !!appState.noBuy;
+      renderNoBuyReason();
       if (!all.length) { if (appState.noBuy) appState.simStakes = []; return; }
       const bets = appState.noBuy ? [] : all.filter(b => b.checked);
       document.querySelectorAll('.simCountLabel').forEach(el => { el.textContent = appState.noBuy ? `買わない（見送り）／全${all.length}点` : `${bets.length}点購入／全${all.length}点`; });
@@ -4700,13 +4738,14 @@ ${question}`;
         stadium: document.getElementById('stadiumSelect').value,
         raceNum: document.getElementById('raceNumSelect').value,
         budget: document.getElementById('budgetInput').value,
-        opts: { points: raceOpt('points'), ana: raceOpt('ana') },
+        opts: { points: raceOpt('points'), ana: raceOpt('ana'), fast: raceOpt('fast') },
         memos: { ...appState.memos },
         reports: { ...appState.reports },
         lockedPhase1Summary: appState.lockedPhase1Summary,
         simBets: appState.simBets,
         simStakes: appState.simStakes,
-        noBuy: !!appState.noBuy
+        noBuy: !!appState.noBuy,
+        noBuyReason: appState.noBuyReason || ''
       };
       appState.raceImages[id] = appState.images;
       persistRaces();
@@ -4738,6 +4777,7 @@ ${question}`;
       appState.simBets = r.simBets || [];
       appState.simStakes = r.simStakes || [];
       appState.noBuy = !!r.noBuy;
+      appState.noBuyReason = r.noBuyReason || '';
       { const cb = document.getElementById('noBuyCheck'); if (cb) cb.checked = appState.noBuy; }
       appState.narrowPrev = null;
       { const nEl = document.getElementById('narrowN'); if (nEl) nEl.value = ''; syncNarrowUI(); }
@@ -4746,6 +4786,7 @@ ${question}`;
       document.getElementById('raceNumSelect').value = r.raceNum || '';
       document.getElementById('budgetInput').value = r.budget || 6000;
       document.getElementById('racePointsSelect').value = (r.opts && r.opts.points) || '';
+      { const fc = document.getElementById('raceFastCheck'); if (fc) fc.checked = !!(r.opts && r.opts.fast); }
       document.getElementById('raceAnaSelect').value = (r.opts && r.opts.ana === 'only') ? 'only' : '';
       updateMaxPointsLabels();
       document.getElementById('memoInput').value = appState.memos[r.phase || 1] || '';
@@ -4809,7 +4850,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.11-6';
+    const APP_VERSION = '2026.12.11-7';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
