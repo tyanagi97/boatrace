@@ -903,7 +903,24 @@
           "全国1号艇1着率平均：54.68%（A1級1号艇：70.7%）",
           "イン巧者筆頭：前田滉（イン1着率 91.67%）／ 平均ST1位：原田幸哉（0.10）",
           "アウト（4〜6コース）1着率：最高＝戸田（24.2%・荒れ水面）、最低＝徳山（14.2%・イン最強）、全国平均18.8%",
-          "江戸川：2号艇1着率全国1位（18.11%・差し有利・難水面）"
+          "江戸川：2号艇1着率全国1位（18.11%・差し有利・難水面）",
+          "三国（公式・2026/9/1〜11/30）：1着率 1コース53.0%（逃げ93.8%）・2コース13.9%（差し71.6%/まくり22.2%）・3コース15.7%（まくり56.0%/まくり差し21.9%）・4コース10.6%（まくり40.3%/まくり差し37.0%）・5コース5.8%（まくり差し58.8%）・6コース1.5%。2着率は2コース26.3%・3コース20.2%・1コース17.2%。淡水・干満差なし・減音モーター"
+        ]
+      },
+      decSchedule: {
+        title: "5. 12月の主な開催（公式・12/9時点）",
+        items: [
+          "住之江：スポニチ杯争奪第60回住之江選手権競走 12/12〜12/16",
+          "大村：SG第41回グランプリ／グランプリシリーズ 12/15〜12/20",
+          "住之江：PG1第15回クイーンズクライマックス／G3 QCシリーズ 12/26〜12/31（トライアルは12/28から）"
+        ]
+      },
+      checkPoints: {
+        title: "6. 出走表・直前情報で見落としやすい点",
+        items: [
+          "全国勝率と当地勝率の差が大きい選手（例：全国3点台でも当地6点台）や、選手の勝率とモーター2連率が食い違う艇は、どちらを重く見たかを一言書く",
+          "スタート展示の並びが枠なりでない時、展示でF・.00が出た時は、本番の進入・スタートを考え直す材料にする（展示の数字だけで決めつけない）",
+          "直前情報のプロペラ「新」・部品交換（ピストン・リング・電気・キャブ・シリンダ・シャフト・ギヤ・キャリボ）・チルト・調整重量を確認する"
         ]
       }
     };
@@ -4662,6 +4679,15 @@ ${question}`;
           <ul class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800 list-disc list-inside space-y-1 text-slate-200">${vItems.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul></div>`;
       }
 
+      // 5・6. 12月の開催・確認ポイント
+      [['decSchedule', 'text-sky-300'], ['checkPoints', 'text-violet-300']].forEach(([key, color]) => {
+        const items = REFERENCE_DATA[key].items.filter(matchFilter);
+        if (items.length) {
+          html += `<div class="space-y-2"><h4 class="font-extrabold ${color} border-b border-slate-700 pb-1">${REFERENCE_DATA[key].title}</h4>
+          <ul class="bg-navy-950/80 rounded-xl p-2.5 border border-slate-800 list-disc list-inside space-y-1 text-slate-200">${items.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul></div>`;
+        }
+      });
+
       body.innerHTML = html || '<p class="text-center text-slate-400 py-6">該当する選手・データが見つかりません</p>';
     }
 
@@ -4850,7 +4876,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.11-7';
+    const APP_VERSION = '2026.12.12-1';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
