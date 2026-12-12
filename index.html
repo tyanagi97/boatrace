@@ -3057,7 +3057,7 @@ ${fill(pr.p3)}`;
         <details class="rounded-xl bg-navy-950/80 border ${r.hit ? 'border-emerald-500/40' : 'border-slate-800'} p-2.5">
           <summary class="flex items-center justify-between gap-2 cursor-pointer list-none">
             <div class="min-w-0">
-              <div class="text-[10px] text-slate-400">${escapeHtml(r.date)}｜${escapeHtml(recVenue(r))}｜${escapeHtml(r.verdict)}${rd ? ' <span class="text-amber-300 font-bold">⚠️参考と違う</span>' : ''}</div>
+              <div class="text-[10px] text-slate-400">${escapeHtml(r.date)}｜${escapeHtml(recVenue(r))}｜${escapeHtml(r.verdict)}${recBuyState(r) !== 'buy' ? ` <span class="text-slate-300 font-bold">${recBuyState(r) === 'skip' ? '🙅あえて見送り' : '⏰間に合わず'}</span>` : ''}${rd ? ' <span class="text-amber-300 font-bold">⚠️参考と違う</span>' : ''}</div>
               <div class="font-bold text-white truncate">${r.hit ? '🎯 ' : ''}${escapeHtml(recTitle(r))}</div>
             </div>
             <div class="text-right font-mono shrink-0">
@@ -3072,6 +3072,7 @@ ${fill(pr.p3)}`;
               <button onclick="fixFromRef('${r.id}')" class="w-full py-1.5 rounded-lg bg-amber-600 text-white text-xs font-bold">この記録を参考レースに合わせる</button>
             </div>` : ''}
             <div class="text-[11px] text-slate-400 leading-relaxed">買い目：${r.bets.map(b => `${escapeHtml(b.combo)}(${b.stake}円)`).join('、') || 'なし'}</div>
+            ${recBuyButtonsHtml(r)}
             <div class="grid grid-cols-2 gap-2">
               <label class="text-[10px] text-slate-400">開催場
                 <select id="edit-venue-${r.id}" class="w-full mt-0.5 rounded-lg bg-navy-900 border border-slate-700 text-white text-base px-2 py-1.5">
@@ -3137,6 +3138,48 @@ ${fill(pr.p3)}`;
       showToast(`${n}件を参考レースの結果に合わせました`, 'success');
     }
 
+    // レース別の記録で「買った／間に合わなかった／あえて見送り」を切り替える
+    function recBuyState(r) {
+      if (r.stake > 0) return 'buy';
+      const v = r.review || {};
+      return v.noBuyReason === 'skip' ? 'skip' : 'late';
+    }
+    function recBuyButtonsHtml(r) {
+      const cur = recBuyState(r);
+      const btn = (k, lab) => `<button onclick="setRecBuy('${r.id}','${k}')" class="flex-1 py-2 rounded-lg text-xs font-bold border ${cur === k ? 'bg-sky-600 border-sky-400 text-white' : 'bg-navy-900 border-slate-700 text-slate-300'}">${lab}</button>`;
+      return `<div class="flex gap-1.5">${btn('buy', '💰 買った')}${btn('late', '⏰ 間に合わず')}${btn('skip', '🙅 あえて見送り')}</div>`;
+    }
+    function setRecBuy(id, mode) {
+      const list = loadHistory();
+      const r = list.find(x => x.id === id);
+      if (!r) return;
+      r.review = r.review || {};
+      if (mode === 'buy') {
+        if (r.stake > 0) { showToast('買った記録になっています', 'info'); return; }
+        const bak = r.boughtBak;
+        if (bak && bak.stake > 0) {
+          r.bets = bak.bets; r.stake = bak.stake;
+        } else {
+          // 元の購入が無いときは、AIの本線を100円ずつ買ったことにする（金額は下で直せる）
+          r.bets = (r.review.aiBets || []).map(c => ({ combo: c, stake: 100 }));
+          r.stake = r.bets.length * 100;
+        }
+        delete r.boughtBak;
+        const hb = r.bets.find(b => b.combo === r.result);
+        r.ret = hb ? Math.round(hb.stake * (r.payoutPer100 || 0) / 100) : 0;
+        r.hit = !!hb;
+        r.review.noBuy = false; r.review.noBuyReason = '';
+        saveHistory(list); renderStats();
+        showToast(r.stake ? `買った記録にしました（${r.stake.toLocaleString()}円）。金額が違うときは下で直してください` : '買った記録にしました。投票金額を入れてください', 'success');
+        return;
+      }
+      if (r.stake > 0) r.boughtBak = { bets: r.bets, stake: r.stake };
+      r.bets = []; r.stake = 0; r.ret = 0; r.hit = false;
+      r.review.noBuy = true; r.review.noBuyReason = mode === 'skip' ? 'skip' : 'late';
+      saveHistory(list); renderStats();
+      showToast(mode === 'skip' ? 'あえて見送りにしました' : '間に合わなかった（見送り）にしました', 'success');
+    }
+
     function updateRecord(id) {
       const list = loadHistory();
       const r = list.find(x => x.id === id);
@@ -3148,6 +3191,9 @@ ${fill(pr.p3)}`;
       r.stake =Math.max(0, parseInt(document.getElementById(`edit-stake-${id}`).value, 10) || 0);
       r.ret = Math.max(0, parseInt(document.getElementById(`edit-ret-${id}`).value, 10) || 0);
       r.hit = r.ret > 0;
+      r.review = r.review || {};
+      if (r.stake > 0) { r.review.noBuy = false; r.review.noBuyReason = ''; }
+      else { r.review.noBuy = true; if (!r.review.noBuyReason) r.review.noBuyReason = 'late'; }
       saveHistory(list);
       renderStats();
       showToast('記録を修正しました', 'success');
@@ -4999,7 +5045,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.12-2';
+    const APP_VERSION = '2026.12.12-3';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
