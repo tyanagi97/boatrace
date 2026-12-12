@@ -1681,6 +1681,54 @@
       return v.length > 0 && v.every(n => n <= 1);
     }
     // 同じ艇が2回出る目（例：1-3-1）や形の崩れた組番を外す（AIがまれに出すため）
+    // ---- オッズから見た見込み（AIの読み取った3連単オッズから、アプリが計算する） ----
+    // oddsAll「123:10.6 124:12.8 …」を {"1-2-3": 10.6, …} にする
+    function parseOddsAll(str) {
+      const m = {};
+      String(str || '').split(/[\s,、，;／/]+/).forEach(t => {
+        const x = t.match(/^([1-6])-?([1-6])-?([1-6])[:：=]([\d.]+)/);
+        if (!x) return;
+        const c = `${x[1]}-${x[2]}-${x[3]}`, o = parseFloat(x[4]);
+        if (isValidCombo(c) && isFinite(o) && o >= 1) m[c] = o;
+      });
+      return m;
+    }
+    // 120通り（100通り以上）読めたら 1/オッズ を合計100%にそろえる。足りないときは 75÷オッズ で、読めなかった目は万舟側とみなす（目安）
+    function marketCalc(map) {
+      const cs = Object.keys(map || {}); const n = cs.length;
+      if (n < 10) return null;
+      const inv = cs.reduce((a, c) => a + 1 / map[c], 0);
+      const full = n >= 100;
+      const p = c => full ? (1 / map[c]) / inv : 0.75 / map[c];
+      let inWin = 0, man = 0, seen = 0; const win = [0, 0, 0, 0, 0, 0];
+      cs.forEach(c => { const v = p(c); seen += v; if (c[0] === '1') inWin += v; if (map[c] >= 100) man += v; win[+c[0] - 1] += v; });
+      if (!full) man += Math.max(0, 1 - seen);
+      const r = x => Math.round(x * 1000) / 10;
+      return { n, full, in: r(inWin), man: r(Math.min(1, man)), win: win.map(r), odd: full && (0.75 * inv < 0.85 || 0.75 * inv > 1.2) };
+    }
+    // フェーズ2の応答後：オッズの見込みを付け、買い目の実オッズの空欄を埋め、穴狙い向きの判断を確かめ直す
+    function applyMarket(d) {
+      if (!d) return;
+      const map = parseOddsAll(d.oddsAll);
+      d.mkt = marketCalc(map);
+      ['bets', 'anaBets', 'extraBets'].forEach(k => (d[k] || []).forEach(b => {
+        const c = normCombo(b.combo);
+        if (map[c] && oddsNum(b.actualOdds) == null) b.actualOdds = map[c];
+      }));
+      const ai = inLoseNum(d);
+      if (d.mkt && d.mkt.full && ai != null && !d.anaOnly && !appState.anaOnlyReq) {
+        const mLose = Math.round(100 - d.mkt.in);
+        d.anaSuggestAI = d.anaSuggest;
+        d.anaSuggest = ai - mLose >= 10;
+        d.anaSuggestReason = d.anaSuggest
+          ? `AIは1号艇が負ける見込みを${ai}%、オッズでは${mLose}%。オッズより1号艇を弱く見ています。${d.anaSuggestReason ? '（' + d.anaSuggestReason + '）' : ''}`
+          : '';
+      }
+    }
+    function inLoseNum(d) {
+      const v = d ? Number(d.inLosePct) : NaN;
+      return (d && d.inLosePct !== undefined && d.inLosePct !== null && d.inLosePct !== '' && isFinite(v)) ? Math.max(0, Math.min(100, Math.round(v))) : null;
+    }
     function isValidCombo(c) { return /^[1-6]-[1-6]-[1-6]$/.test(c) && new Set(c.split('-')).size === 3; }
     function dropBadCombos(d) {
       if (!d) return;
@@ -1735,6 +1783,7 @@
     }
 
     function upsetMeterHtml(data) {
+      if (data && (data.inLosePct !== undefined || data.mkt)) return inLoseMeterHtml(data) + marketHtml(data);
       const v = Number(data && data.upsetPct);
       if (!isFinite(v) || data.upsetPct === undefined || data.upsetPct === null || data.upsetPct === '') return '';
       const pct = Math.max(0, Math.min(100, Math.round(v)));
@@ -1749,6 +1798,47 @@
               </div>
               <div class="h-2 rounded-full bg-slate-800 overflow-hidden"><div class="h-full ${lv[1]}" style="width:${pct}%"></div></div>
               ${data.upsetReason ? `<p class="text-[11px] text-slate-400 leading-snug">${escapeHtml(data.upsetReason)}</p>` : ''}
+            </div>`;
+    }
+
+    // AIの「1号艇が負ける見込み」
+    function inLoseMeterHtml(data) {
+      const pct = inLoseNum(data);
+      if (pct == null) return '';
+      const lv = pct >= 60 ? ['イン危険', 'bg-rose-500', 'text-rose-300']
+        : pct >= 45 ? ['イン不安', 'bg-amber-400', 'text-amber-300']
+        : pct >= 30 ? ['普通', 'bg-sky-400', 'text-sky-300']
+        : ['イン有力', 'bg-emerald-400', 'text-emerald-300'];
+      return `<div class="rounded-lg bg-black/30 p-2 space-y-1">
+              <div class="flex items-center justify-between text-[11px] font-bold">
+                <span class="text-slate-300">🌊 1号艇が負ける見込み（AI）</span>
+                <span class="${lv[2]}">${pct}%｜${lv[0]}</span>
+              </div>
+              <div class="h-2 rounded-full bg-slate-800 overflow-hidden"><div class="h-full ${lv[1]}" style="width:${pct}%"></div></div>
+              ${data.inLoseReason ? `<p class="text-[11px] text-slate-400 leading-snug">${escapeHtml(data.inLoseReason)}</p>` : ''}
+              <p class="text-[10px] text-slate-500">全国平均は約45%</p>
+            </div>`;
+    }
+    // オッズから見た見込み（フェーズ2・オッズを読み取れたときだけ）
+    function marketHtml(data) {
+      const m = data && data.mkt;
+      if (!m) return '';
+      const man = Math.round(m.man), inW = Math.round(m.in);
+      const lv = man >= 50 ? ['大荒れ', 'text-rose-300'] : man >= 30 ? ['荒れ気味', 'text-amber-300'] : man >= 15 ? ['普通', 'text-sky-300'] : ['堅い', 'text-emerald-300'];
+      const ai = inLoseNum(data);
+      const diff = (ai != null && m.full) ? ai - (100 - inW) : null;
+      const cmp = diff == null ? '' : Math.abs(diff) < 10 ? 'AIとオッズの見方はほぼ同じです。'
+        : diff > 0 ? `AIはオッズより1号艇を弱く見ています（負ける見込み AI ${ai}%・オッズ ${100 - inW}%）。`
+        : `AIはオッズより1号艇を強く見ています（負ける見込み AI ${ai}%・オッズ ${100 - inW}%）。`;
+      return `<div class="rounded-lg bg-black/30 p-2 space-y-1 text-[11px]">
+              <div class="font-bold text-slate-300">📊 オッズから見た見込み</div>
+              <div class="flex flex-wrap gap-x-3 gap-y-0.5 font-bold">
+                <span class="text-slate-200">1号艇1着 ${inW}%${m.full ? '' : '以上'}</span>
+                <span class="${lv[1]}">万舟 ${man}%｜${lv[0]}</span>
+              </div>
+              ${m.full ? `<div class="text-slate-400">1着の見込み：${m.win.map((w, i) => `${i + 1}号艇${Math.round(w)}%`).join('・')}</div>` : ''}
+              ${cmp ? `<p class="text-slate-300">${cmp}</p>` : ''}
+              <p class="text-[10px] text-slate-500">${m.full ? `3連単${m.n}通りのオッズから計算` : `読み取れたのは${m.n}通りだけなので、万舟は目安です`}${m.odd ? '。オッズの読み取りがずれているかもしれません' : ''}</p>
             </div>`;
     }
 
@@ -1784,7 +1874,7 @@
               }
             },
             dbCheckMemo: S, venueBiasMemo: S, riskMemo: S, missingInfoMemo: S,
-            upsetPct: { type: 'INTEGER' }, upsetReason: S
+            inLosePct: { type: 'INTEGER' }, inLoseReason: S
           },
           required: ['raceHeader', 'confidenceLevel', 'provisionalSummary', 'expectedEntry', 'keyPoint',
             'scenarios', 'boats', 'dbCheckMemo', 'venueBiasMemo', 'riskMemo', 'missingInfoMemo']
@@ -1820,7 +1910,7 @@
             },
             dbCheckMemo: S, adoptedChanges: S, ignoredNoise: S, prePostShift: S,
             finalScenarioDesc: S, roleAssignment: S, updatedProbSummary: S, cutBetsReason: S,
-            upsetPct: { type: 'INTEGER' }, upsetReason: S,
+            inLosePct: { type: 'INTEGER' }, inLoseReason: S, oddsAll: S,
             recPoints: { type: 'INTEGER' }, recPointsReason: S,
             anaSuggest: { type: 'BOOLEAN' }, anaSuggestReason: S,
             extraBets: {
@@ -1989,9 +2079,15 @@ ${venueDataText(promptVenue(phase))}
 ・場の実績データや場ごとの追記で調整するときも、全国の目安から±10ポイント程度までにとどめる（例：1号艇の1着率を45〜65%の範囲で見る）。当日の展示・進入・ST・機力の差がはっきりしているときだけ、それ以上動かしてよい。
 ・フェーズ1ではvenueBiasMemoに、フェーズ2ではprePostShiftに、根拠にした場の数字を一言書く。
 ${venueNoteBlock(promptVenue(phase))}
-【荒れ度（フェーズ1・2で必ず出す）】
-・upsetPct：このレースの3連単が万舟（100倍以上）になる見込みを0〜100の整数（%）で出す。場の万舟率・1号艇の信頼度・実力差・モーター差・展示（フェーズ2）から考える。
-・upsetReason：その数字にした理由を一文（例：「1号艇の当地成績が弱く、外にまくり型が2人」）。
+【1号艇が負ける見込み（フェーズ1・2で必ず出す）】
+・inLosePct：1号艇が1着にならない見込みを0〜100の整数（%）で出す。全国平均は約45%（1号艇1着率が約55%のため）。1号艇の選手の力・当地成績・モーター・ST・展示（フェーズ2）・進入・外の艇のまくり力から考える。
+・inLoseReason：その数字にした理由を一文（例：「1号艇のST遅れ、4号艇がまくり型で機力上位」）。
+・万舟になるかどうかは、オッズからアプリが計算するので、AIは出さなくてよい。
+${phase === 2 ? `
+【オッズの読み取り（フェーズ2・オッズの画像や文字があるとき必ず）】
+・3連単オッズの表から、読み取れた組番とオッズを全部 oddsAll に書く。形は「123:10.6 124:12.8 132:15.2 …」（組番は枠番3桁、オッズは倍の数字、半角スペース区切り）。120通りの表なら120個すべて。人気順の表でも同じ形で読めた分だけ。
+・読めない・オッズが無いときは空文字 "" にする。数字を推測で埋めない。
+・アプリはこの数字で「オッズから見た1号艇1着の見込み・万舟の見込み」を計算する。` : ''}
 
 【1号艇以外が1着のときの2・3着の組み方（固定）】
 ・1号艇以外を1着にする目を作るときは、まず決まり手が「まくり」か「差し・まくり差し」かを考える。
@@ -2022,7 +2118,7 @@ ${fill(pr.p2)}
 ${raceOpt('fast') ? `
 【⚡急ぎモード（今回だけ・締切が近い）】
 ・買い目（bets）・finalVerdict・prob・オッズを最優先で正確に出す。
-・文章の項目（verdictReason・dbCheckMemo・adoptedChanges・ignoredNoise・prePostShift・finalScenarioDesc・roleAssignment・updatedProbSummary・cutBetsReason・upsetReason・recPointsReason・anaSuggestReason・各noteなど）は、それぞれ20字以内の短い一言にする。説明は省いてよい。
+・文章の項目（verdictReason・dbCheckMemo・adoptedChanges・ignoredNoise・prePostShift・finalScenarioDesc・roleAssignment・updatedProbSummary・cutBetsReason・inLoseReason・recPointsReason・anaSuggestReason・各noteなど）は、それぞれ20字以内の短い一言にする。説明は省いてよい。
 ・考える手順は短くし、すぐに結論を出す。
 ` : ''}
 ${appState.anaOnlyReq ? `【穴狙いモード（今回だけ・上のプロンプトの本線の組み方より優先する）】
@@ -2035,8 +2131,9 @@ ${appState.anaOnlyReq ? `【穴狙いモード（今回だけ・上のプロン�
 ・今回は穴目を出さない。anaBetsは空の配列 [] にする。点数は本線（裏目を含む）に使う。
 【穴狙いに切り替えるべきか（AIが判断する）】
 ・ユーザーは、このレースを本線で買うか、穴狙いに切り替えるかを自分では判断できない。次の両方を満たすときだけ anaSuggest を true にし、anaSuggestReason に理由を一言書く（例：「1号艇のST遅れと展示最下位。本命は3倍台で妙味が薄い」）。
- - 展示・ST・進入・機力・風などから、1号艇が1着を外す具体的な根拠がある（荒れ度30%以上が目安）。
+ - 展示・ST・進入・機力・風などから、1号艇が1着を外す具体的な根拠があり、inLosePct がオッズから見た「1号艇が負ける見込み」よりはっきり高い（10ポイント以上が目安）。
  - 本命の目のオッズが安く、本線で買っても回収が見込みにくい。
+・オッズを読み取れたときは、アプリが inLosePct とオッズの見込みの差でこの判断を確かめ直す。
 ・それ以外は false にし、anaSuggestReason は空にする。迷うときは false。`}
 ${appState.anaOnlyReq ? '' : `【勝負度（finalVerdict）の基準（固定）】
 ・勝負度は「このレースにお金をかける価値」の目安。ほとんどのレースを同じ評価にしない。目安の割合はS 1割・A 3割・B 4割・C 2割。
@@ -2138,6 +2235,7 @@ ${fill(pr.p3)}`;
         const parsed = await geminiJson(buildPrompt(phase), imgs, getResponseSchema(phase));
         normProbUnits(parsed);
         dropBadCombos(parsed);
+        if (phase === 2) applyMarket(parsed);
         if (appState.anaOnlyReq) {
           finishAnaOnly(parsed);
           // 通常の予想は残しておき、「通常の予想に戻す」で戻せるようにする
@@ -2572,6 +2670,9 @@ ${fill(pr.p3)}`;
           exTop: oneDigit(res.exTop), exTopFinish: oneDigit(res.exTopFinish),
           stTop: oneDigit(res.stTop), stTopFinish: oneDigit(res.stTopFinish),
           upset1: upsetNum(appState.reports[1]), upset2: upsetNum(p2),
+          // 1号艇が負ける見込み（AI）と、オッズから見た見込み（2026.12.12-2〜）
+          inLose1: inLoseNum(appState.reports[1]), inLose2: inLoseNum(p2 && p2.anaOnly ? appState.reports.p2normal : p2),
+          mktIn: (p2 && p2.mkt) ? p2.mkt.in : null, mktMan: (p2 && p2.mkt) ? p2.mkt.man : null, mktN: (p2 && p2.mkt) ? p2.mkt.n : null,
           noBuy: !!appState.noBuy,
           noBuyReason: appState.noBuy ? (appState.noBuyReason || 'late') : '',
           anaOnly: !!(p2 && p2.anaOnly),
@@ -2679,18 +2780,39 @@ ${fill(pr.p3)}`;
       }
       parts.push(s1);
 
-      // 2. 荒れ度：見込みと実際の万舟率
+      // 2. 1号艇が負ける見込み（AI）・オッズから見た万舟の見込みと、実際
+      const lose = r => !String(r.result || '').startsWith('1-');
+      const il = list.map(r => ({ u: (r.review || {}).inLose2 ?? (r.review || {}).inLose1, l: lose(r) })).filter(x => x.u != null);
+      const mk = list.filter(r => (r.review || {}).mktMan != null).map(r => ({ m: r.review.mktMan, i: r.review.mktIn, man: r.payoutPer100 >= 10000, l: lose(r) }));
+      let s2 = `<div class="font-bold text-slate-200">② 荒れる・荒れないの見込みは当たっている？</div>`;
+      if (il.length) {
+        const bands = [[0, 30, 'イン有力（30%未満）'], [30, 45, '普通（30〜45%）'], [45, 60, 'イン不安（45〜60%）'], [60, 101, 'イン危険（60%以上）']];
+        const rows = bands.map(([lo, hi, lab]) => {
+          const g = il.filter(x => x.u >= lo && x.u < hi); if (!g.length) return '';
+          return row([lab, g.length, `${Math.round(g.reduce((a, x) => a + x.u, 0) / g.length)}%`, `${pc(g.filter(x => x.l).length, g.length)}%`]);
+        }).filter(Boolean);
+        s2 += `<div class="text-slate-300 mt-1">AIの「1号艇が負ける見込み」</div>` + table(['見込み', '件数', '平均', '実際に負けた'], rows);
+      }
+      if (mk.length) {
+        const bands = [[0, 15, '堅い（15%未満）'], [15, 30, '普通（15〜30%）'], [30, 50, '荒れ気味（30〜50%）'], [50, 101, '大荒れ（50%以上）']];
+        const rows = bands.map(([lo, hi, lab]) => {
+          const g = mk.filter(x => x.m >= lo && x.m < hi); if (!g.length) return '';
+          return row([lab, g.length, `${Math.round(g.reduce((a, x) => a + x.m, 0) / g.length)}%`, `${pc(g.filter(x => x.man).length, g.length)}%`]);
+        }).filter(Boolean);
+        s2 += `<div class="text-slate-300 mt-1">オッズから見た「万舟の見込み」</div>` + table(['見込み', '件数', '平均', '実際の万舟'], rows);
+      }
+      if (il.length || mk.length) s2 += note((Math.max(il.length, mk.length) < 30 ? `まだ${Math.max(il.length, mk.length)}レースなので参考程度です。` : '見込みと実際が近いほど、数字は当てになります。') + '（2026.12.12-2から記録）');
       const up = list.map(r => ({ u: (r.review || {}).upset2 ?? (r.review || {}).upset1, man: r.payoutPer100 >= 10000 })).filter(x => x.u != null);
-      let s2 = `<div class="font-bold text-slate-200">② 荒れ度は当たっている？（万舟＝100倍以上）</div>`;
-      if (!up.length) s2 += note('まだ記録がありません。');
-      else {
+      if (!up.length && !il.length && !mk.length) s2 += note('まだ記録がありません。');
+      else if (up.length) {
+        s2 += `<div class="text-slate-300 mt-1">（旧）AIの荒れ度と実際の万舟</div>`;
         const bands = [[0, 15, '堅い（15%未満）'], [15, 30, '普通（15〜30%）'], [30, 50, '荒れ気味（30〜50%）'], [50, 101, '大荒れ（50%以上）']];
         const rows = bands.map(([lo, hi, lab]) => {
           const g = up.filter(x => x.u >= lo && x.u < hi); if (!g.length) return '';
           return row([lab, g.length, `${Math.round(g.reduce((a, x) => a + x.u, 0) / g.length)}%`, `${pc(g.filter(x => x.man).length, g.length)}%`]);
         }).filter(Boolean);
         s2 += table(['荒れ度', '件数', '見込み', '実際の万舟'], rows)
-          + note(up.length < 30 ? `まだ${up.length}レースなので参考程度です。` : '見込みと実際が近いほど、荒れ度の数字は当てになります。');
+          + note('古い荒れ度は、万舟ではなく「1号艇が負けるか」とつながっていたため、今は使っていません。');
       }
       parts.push(s2);
 
@@ -2792,7 +2914,8 @@ ${fill(pr.p3)}`;
       const exp = races.reduce((a, r) => a + r.review.aiProbs.reduce((x, b) => x + (b.p || 0), 0), 0) / 100;
       const act = races.filter(r => r.review.aiProbs.some(b => b.c === r.result)).length;
       const up = hist.map(r => ({ u: (r.review || {}).upset2 ?? (r.review || {}).upset1, man: r.payoutPer100 >= 10000 })).filter(x => x.u != null);
-      const upTxt = up.length ? `／荒れ度の平均${Math.round(up.reduce((a, x) => a + x.u, 0) / up.length)}%に対し実際の万舟${Math.round(up.filter(x => x.man).length / up.length * 100)}%（${up.length}件）` : '';
+      const il = hist.map(r => ({ u: (r.review || {}).inLose2 ?? (r.review || {}).inLose1, l: !String(r.result || '').startsWith('1-') })).filter(x => x.u != null);
+      const upTxt = il.length ? `／AIの「1号艇が負ける見込み」平均${Math.round(il.reduce((a, x) => a + x.u, 0) / il.length)}%に対し実際に負けたのは${Math.round(il.filter(x => x.l).length / il.length * 100)}%（${il.length}件）` : '';
       return `AIの的中率の答え合わせ：${races.length}レースで、本線のprob合計から見込まれる的中${exp.toFixed(1)}回に対し実際${act}回（${exp ? Math.round(act / exp * 100) : 0}%）${upTxt}。見込みより実際が少なければprobを控えめにするよう直す`;
     }
 
@@ -3256,7 +3379,7 @@ ${text || '（なし）'}`;
         const v = r.review || {};
         return [
           r.date, `${recVenue(r)} ${recRaceNum(r)}`, v.condition ? `条件:${v.condition}` : '',
-          `勝負度:${r.verdict}`, (v.upset2 ?? v.upset1) != null ? `荒れ度:${v.upset2 ?? v.upset1}%` : '', v.formation ? `組み方:${v.formation}` : '',
+          `勝負度:${r.verdict}`, (v.inLose2 ?? v.inLose1) != null ? `1号艇負け見込み:${v.inLose2 ?? v.inLose1}%` : '', v.mktMan != null ? `オッズ:1号艇1着${Math.round(v.mktIn)}%・万舟${Math.round(v.mktMan)}%` : '', v.formation ? `組み方:${v.formation}` : '',
           `AI買い目:${(v.aiBets || r.bets.map(b => b.combo)).join(' ')}`, v.anaBets && v.anaBets.length ? `穴:${v.anaBets.join(' ')}` : '',
           `購入:${r.stake}円`, `結果:${r.result}(${v.technique || ''})`, `払戻:${r.payoutPer100}円/100円`,
           r.stake > 0 ? (r.hit ? '的中' : '不的中') : '見送り',
@@ -4876,7 +4999,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.12-1';
+    const APP_VERSION = '2026.12.12-2';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
