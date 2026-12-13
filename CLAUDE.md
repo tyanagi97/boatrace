@@ -9,6 +9,7 @@
 |---|---|
 | `index.html` | 競艇（三連単）予想ツール。Gemini APIで画像・テキストを解析する |
 | `CLAUDE.md` | このファイル。開発ルール・ロジック仕様・改善メモ |
+| `tools/` | 全場レース結果を参考レースJSONにまとめる道具（`mk.py`・`parse.py`・`build.py`）と手順（`tools/README.md`）。アプリ本体とは別 |
 
 ## 開発ルール
 
