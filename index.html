@@ -1060,7 +1060,7 @@
     }
     function recPointsNum(d) {
       const v = Number(d && d.recPoints);
-      return d && d.recPoints !== undefined && d.recPoints !== null && d.recPoints !== '' && isFinite(v) && v > 0 ? Math.round(v) : null;
+      return d && d.recPoints !== undefined && d.recPoints !== null && d.recPoints !== '' && isFinite(v) && v > 0 && v <= 30 ? Math.round(v) : null; // 予算（1000など）を点数と取り違えた値は捨てる
     }
 
     function updateMaxPointsLabels() {
@@ -1700,12 +1700,14 @@
       if (n < 10) return null;
       const inv = cs.reduce((a, c) => a + 1 / map[c], 0);
       const full = n >= 100;
+      // 1号艇が1着の20通りが全部読めていれば、1号艇1着の見込みは 75÷オッズ の合計でほぼ出せる
+      const inFull = full || cs.filter(c => c[0] === '1').length >= 20;
       const p = c => full ? (1 / map[c]) / inv : 0.75 / map[c];
       let inWin = 0, man = 0, seen = 0; const win = [0, 0, 0, 0, 0, 0];
       cs.forEach(c => { const v = p(c); seen += v; if (c[0] === '1') inWin += v; if (map[c] >= 100) man += v; win[+c[0] - 1] += v; });
       if (!full) man += Math.max(0, 1 - seen);
       const r = x => Math.round(x * 1000) / 10;
-      return { n, full, in: r(inWin), man: r(Math.min(1, man)), win: win.map(r), odd: full && (0.75 * inv < 0.85 || 0.75 * inv > 1.2) };
+      return { n, full, in: r(Math.min(1, inWin)), man: r(Math.min(1, man)), win: win.map(r), inFull, odd: full && (0.75 * inv < 0.85 || 0.75 * inv > 1.2) };
     }
     // フェーズ2の応答後：オッズの見込みを付け、買い目の実オッズの空欄を埋め、穴狙い向きの判断を確かめ直す
     function applyMarket(d) {
@@ -1717,7 +1719,7 @@
         if (map[c] && oddsNum(b.actualOdds) == null) b.actualOdds = map[c];
       }));
       const ai = inLoseNum(d);
-      if (d.mkt && d.mkt.full && ai != null && !d.anaOnly && !appState.anaOnlyReq) {
+      if (d.mkt && (d.mkt.full || d.mkt.inFull) && ai != null && !d.anaOnly && !appState.anaOnlyReq) {
         const mLose = Math.round(100 - d.mkt.in);
         d.anaSuggestAI = d.anaSuggest;
         d.anaSuggest = ai - mLose >= 10;
@@ -1827,19 +1829,20 @@
       const man = Math.round(m.man), inW = Math.round(m.in);
       const lv = man >= 50 ? ['大荒れ', 'text-rose-300'] : man >= 30 ? ['荒れ気味', 'text-amber-300'] : man >= 15 ? ['普通', 'text-sky-300'] : ['堅い', 'text-emerald-300'];
       const ai = inLoseNum(data);
-      const diff = (ai != null && m.full) ? ai - (100 - inW) : null;
+      const inOk = m.full || m.inFull;
+      const diff = (ai != null && inOk) ? ai - (100 - inW) : null;
       const cmp = diff == null ? '' : Math.abs(diff) < 10 ? 'AIとオッズの見方はほぼ同じです。'
         : diff > 0 ? `AIはオッズより1号艇を弱く見ています（負ける見込み AI ${ai}%・オッズ ${100 - inW}%）。`
         : `AIはオッズより1号艇を強く見ています（負ける見込み AI ${ai}%・オッズ ${100 - inW}%）。`;
       return `<div class="rounded-lg bg-black/30 p-2 space-y-1 text-[11px]">
               <div class="font-bold text-slate-300">📊 オッズから見た見込み</div>
               <div class="flex flex-wrap gap-x-3 gap-y-0.5 font-bold">
-                <span class="text-slate-200">1号艇1着 ${inW}%${m.full ? '' : '以上'}</span>
+                <span class="text-slate-200">1号艇1着 ${inW}%${inOk ? '' : '以上'}</span>
                 <span class="${lv[1]}">万舟 ${man}%｜${lv[0]}</span>
               </div>
               ${m.full ? `<div class="text-slate-400">1着の見込み：${m.win.map((w, i) => `${i + 1}号艇${Math.round(w)}%`).join('・')}</div>` : ''}
               ${cmp ? `<p class="text-slate-300">${cmp}</p>` : ''}
-              <p class="text-[10px] text-slate-500">${m.full ? `3連単${m.n}通りのオッズから計算` : `読み取れたのは${m.n}通りだけなので、万舟は目安です`}${m.odd ? '。オッズの読み取りがずれているかもしれません' : ''}</p>
+              <p class="text-[10px] text-slate-500">${m.full ? `3連単${m.n}通りのオッズから計算` : `読み取れたのは${m.n}通りだけなので、万舟は目安です${inOk ? '' : '（1号艇1着も「以上」の目安）'}。4〜6号艇が1着のオッズの画面も入れると正確になります`}${m.odd ? '。オッズの読み取りがずれているかもしれません' : ''}</p>
             </div>`;
     }
 
@@ -2078,6 +2081,7 @@ ${venueDataText(promptVenue(phase))}
 ・probやシナリオの確率は控えめで現実的な値にする。全国の1号艇1着率は約55%が目安。
 ・prob（シナリオ・買い目・穴目すべて）は%の数字で書く。12%なら 12 と書き、0.12 とは書かない。
 ・場の実績データや場ごとの追記で調整するときも、全国の目安から±10ポイント程度までにとどめる（例：1号艇の1着率を45〜65%の範囲で見る）。当日の展示・進入・ST・機力の差がはっきりしているときだけ、それ以上動かしてよい。
+・オッズがあるときは、各目のprobを「オッズの見立て＝75÷実オッズ（%）」から大きく離さない（例：10倍の目は7.5%前後）。見立てより高くするのは1.3倍までにする。それを超えてよいのは、進入の変化・展示の明確な差・部品交換・風や波の急変がはっきりあるときだけで、その目のnoteに根拠を書く。記録では、AIが見立ての約2倍と付けた目の実際の的中は約1.3倍だった。
 ・フェーズ1ではvenueBiasMemoに、フェーズ2ではprePostShiftに、根拠にした場の数字を一言書く。
 ${venueNoteBlock(promptVenue(phase))}
 【1号艇が負ける見込み（フェーズ1・2で必ず出す）】
@@ -2857,7 +2861,7 @@ ${fill(pr.p3)}`;
       parts.push(s3);
 
       // 4. AIのおすすめ点数：最大点数の外の追加候補が当たったか
-      const rp = list.filter(r => (r.review || {}).recPoints != null);
+      const rp = list.filter(r => recPointsNum(r.review) != null); // 1000など取り違えた古い記録は外す
       let s4 = `<div class="font-bold text-slate-200">④ AIのおすすめ点数は役に立つ？</div>`;
       if (!rp.length) s4 += note('まだ記録がありません。今日から、結果検証まで進めたレースで記録されます。');
       else {
@@ -5086,7 +5090,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.12-4';
+    const APP_VERSION = '2026.12.14-1';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
