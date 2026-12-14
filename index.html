@@ -2943,6 +2943,61 @@ ${fill(pr.p3)}`;
       return `AIの的中率の答え合わせ：${races.length}レースで、本線のprob合計から見込まれる的中${exp.toFixed(1)}回に対し実際${act}回（${exp ? Math.round(act / exp * 100) : 0}%）${upTxt}。見込みより実際が少なければprobを控えめにするよう直す`;
     }
 
+    // 開催場ランキング：実際に買った分（buy）か、AIの本線を100円ずつ買った場合（ai）で集計
+    const RANK_MIN = 5; // これ未満のレース数の場は順位を付けず「参考」に回す
+    function venueRankData(recs, base) {
+      const v = {};
+      recs.forEach(r => {
+        let st, rt, hit;
+        if (base === 'ai') {
+          const ai = ((r.review || {}).aiBets || []).map(normCombo).filter(isValidCombo);
+          if (!ai.length || !r.result) return;
+          hit = ai.includes(normCombo(r.result));
+          st = ai.length * 100; rt = hit ? (Number(r.payoutPer100) || 0) : 0;
+        } else {
+          if (!(r.stake > 0)) return;
+          st = r.stake; rt = r.ret || 0; hit = !!r.hit;
+        }
+        const k = recVenue(r);
+        v[k] = v[k] || { n: 0, hit: 0, stake: 0, ret: 0 };
+        v[k].n++; v[k].hit += hit ? 1 : 0; v[k].stake += st; v[k].ret += rt;
+      });
+      return v;
+    }
+    function setVRank(key, val) { appState[key] = val; renderStats(); }
+    function venueRankHtml(venues, venueSel) {
+      const by = appState.vRankBy || 'roi', base = appState.vRankBase || 'buy';
+      const ent = Object.entries(venues).map(([k, g]) => ({ k, ...g, roi: g.stake ? g.ret / g.stake * 100 : 0, hr: g.n ? g.hit / g.n * 100 : 0, pf: g.ret - g.stake }));
+      if (!ent.length) return '';
+      const val = e => by === 'hit' ? e.hr : by === 'profit' ? e.pf : by === 'n' ? e.n : e.roi;
+      const cmp = (a, b) => val(b) - val(a) || b.n - a.n;
+      const main = ent.filter(e => e.n >= RANK_MIN).sort(cmp), few = ent.filter(e => e.n < RANK_MIN).sort(cmp);
+      const maxAbs = Math.max(1, ...main.map(e => Math.abs(val(e))));
+      const btn = (key, v, label, cur) => `<button onclick="setVRank('${key}','${v}')" class="flex-1 py-1 rounded-lg text-[11px] font-bold ${cur === v ? 'bg-emerald-600 text-white' : 'text-slate-400'}">${label}</button>`;
+      const fmt = e => by === 'hit' ? `${e.hr.toFixed(0)}%` : by === 'profit' ? `${e.pf >= 0 ? '+' : ''}${Math.round(e.pf).toLocaleString()}` : by === 'n' ? `${e.n}件` : `${e.roi.toFixed(0)}%`;
+      const good = e => by === 'hit' ? e.hr >= 30 : by === 'n' ? true : by === 'profit' ? e.pf >= 0 : e.roi >= 100;
+      const medal = i => ['🥇', '🥈', '🥉'][i] || `<span class="text-slate-500">${i + 1}</span>`;
+      const row = (e, i, dim) => {
+        const w = dim ? 0 : Math.max(3, Math.round(Math.abs(val(e)) / maxAbs * 100));
+        return `<div onclick="setStatsVenue('${e.k === venueSel ? '' : e.k}')" class="cursor-pointer rounded-lg px-2 py-1.5 ${e.k === venueSel ? 'bg-emerald-900/40' : ''} ${dim ? 'opacity-60' : ''}">
+          <div class="flex items-center gap-2">
+            <span class="w-6 text-center text-sm">${dim ? '·' : medal(i)}</span>
+            <span class="font-bold text-white text-xs w-14 shrink-0">${escapeHtml(e.k)}${e.k === venueSel ? ' ✓' : ''}</span>
+            <div class="flex-1 h-2 rounded bg-slate-800 overflow-hidden">${w ? `<div class="h-full ${good(e) ? 'bg-emerald-500' : 'bg-rose-500'}" style="width:${w}%"></div>` : ''}</div>
+            <span class="font-mono font-bold text-xs w-16 text-right ${good(e) ? 'text-emerald-300' : 'text-rose-400'}">${fmt(e)}</span>
+          </div>
+          <div class="pl-8 text-[10px] text-slate-400 font-mono">${e.n}レース・的中${e.hit}（${e.hr.toFixed(0)}%）・回収率${e.roi.toFixed(0)}%・収支${e.pf >= 0 ? '+' : ''}${Math.round(e.pf).toLocaleString()}円</div>
+        </div>`;
+      };
+      return `<div class="rounded-xl bg-navy-950/80 border border-slate-800 p-2.5 space-y-2">
+        <div class="font-bold text-slate-200 text-xs">🏆 開催場ランキング<span class="text-[10px] font-normal text-slate-400">（タップでその場に絞り込み）</span></div>
+        <div class="flex gap-1 bg-black/30 rounded-lg p-0.5">${btn('vRankBy', 'roi', '回収率', by)}${btn('vRankBy', 'hit', '的中率', by)}${btn('vRankBy', 'profit', '収支', by)}${btn('vRankBy', 'n', '件数', by)}</div>
+        <div class="flex gap-1 bg-black/30 rounded-lg p-0.5">${btn('vRankBase', 'buy', '実際に買った分', base)}${btn('vRankBase', 'ai', 'AIの本線を100円ずつ', base)}</div>
+        <div class="space-y-0.5">${main.map((e, i) => row(e, i, false)).join('') || `<p class="text-[11px] text-slate-400 px-2">${RANK_MIN}レース以上の場はまだありません。</p>`}</div>
+        ${few.length ? `<div class="text-[10px] text-slate-500 px-2 pt-1 border-t border-slate-800">${RANK_MIN}レース未満（数が少ないので順位は付けません）</div><div class="space-y-0.5">${few.map((e, i) => row(e, i, true)).join('')}</div>` : ''}
+        <p class="text-[10px] text-slate-500 px-1">${base === 'ai' ? '見送ったレースも含め、AIの本線を全部100円ずつ買った場合です。お金の配り方に左右されない、AIの予想の当たり具合が分かります。' : '実際に買ったレースと金額です。'}10レース前後では、1回の高配当で順位が大きく変わります。</p>
+      </div>`;
+    }
     function setStatsVenue(v) {
       appState.statsVenue = v;
       renderStats();
@@ -3005,13 +3060,8 @@ ${fill(pr.p3)}`;
         sets[k].n++; sets[k].hit += r.hit ? 1 : 0; sets[k].stake += r.stake; sets[k].ret += r.ret;
       });
 
-      // 開催場別
-      const venues = {};
-      inRange.filter(r => r.stake > 0).forEach(r => {
-        const k = recVenue(r);
-        venues[k] = venues[k] || { n: 0, hit: 0, stake: 0, ret: 0 };
-        venues[k].n++; venues[k].hit += r.hit ? 1 : 0; venues[k].stake += r.stake; venues[k].ret += r.ret;
-      });
+      // 開催場別（ランキング用）
+      const venues = venueRankData(inRange, appState.vRankBase || 'buy');
 
       document.getElementById('statsSummary').innerHTML = `
         <div class="rounded-2xl bg-navy-950/90 border border-emerald-500/30 p-4 text-center">
@@ -3059,18 +3109,8 @@ ${fill(pr.p3)}`;
             </tbody>
           </table>
         </div>` : ''}
-        ${Object.keys(venues).length ? `
-        <div class="table-wrap rounded-xl border border-slate-800">
-          <table class="w-full text-xs font-mono">
-            <thead><tr class="bg-navy-950 text-slate-400"><th class="py-1.5 px-2 text-left font-sans">開催場<span class="text-[10px] font-normal">（タップで絞込）</span></th><th class="px-2 text-right">件数</th><th class="px-2 text-right">的中率</th><th class="px-2 text-right">収支</th><th class="px-2 text-right">回収率</th></tr></thead>
-            <tbody class="divide-y divide-slate-800">
-              ${Object.entries(venues).sort((a, b) => b[1].n - a[1].n).map(([k, g]) => {
-                const gr = g.stake ? g.ret / g.stake * 100 : 0;
-                return `<tr onclick="setStatsVenue('${k === venueSel ? '' : k}')" class="cursor-pointer ${k === venueSel ? 'bg-emerald-900/40' : ''}"><td class="py-1.5 px-2 font-sans font-bold text-white">${escapeHtml(k)}${k === venueSel ? ' ✓' : ''}</td><td class="px-2 text-right">${g.n}</td><td class="px-2 text-right">${(g.hit / g.n * 100).toFixed(0)}%</td><td class="px-2 text-right ${g.ret - g.stake >= 0 ? 'text-emerald-300' : 'text-rose-400'}">${g.ret - g.stake >= 0 ? '+' : ''}${Math.round(g.ret - g.stake).toLocaleString()}</td><td class="px-2 text-right ${gr >= 100 ? 'text-emerald-300' : 'text-rose-400'}">${gr.toFixed(0)}%</td></tr>`;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>` : ''}`;
+        ${venueRankHtml(venues, venueSel)}
+`;
 
       const listEl = document.getElementById('statsList');
       if (!list.length) {
@@ -5090,7 +5130,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.14-1';
+    const APP_VERSION = '2026.12.14-2';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
