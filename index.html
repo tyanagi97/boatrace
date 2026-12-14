@@ -2452,6 +2452,25 @@ ${fill(pr.p3)}`;
       d.anaDropped = before - d.bets.length;
       d.totalPoints = d.bets.length;
     }
+    // このレースをどうするか（一番上の一言）：穴狙い向き → 勝負度 の順で決める
+    function actionOf(d) {
+      if (!d || d.anaOnly) return null;
+      const v = String(d.finalVerdict || '').trim().charAt(0).toUpperCase();
+      if (d.anaSuggest === true) return { key: 'ana', icon: '🎯', text: '穴狙いで少し買う', sub: '1号艇が負けそうなレースです。下の黄色いボタンで穴目を出して、金額は少なめに。', cls: 'bg-amber-950/70 border-amber-400 text-amber-200' };
+      if (v === 'C') return { key: 'skip', icon: '🙅', text: '見送る', sub: '本線の当たりやすさが低いレースです。買うなら少額で。', cls: 'bg-rose-950/70 border-rose-500 text-rose-200' };
+      if (d.probWarn) return { key: 'small', icon: '⚠️', text: '本線を少なめに', sub: 'AIの数字が不自然です。買うなら少額で。', cls: 'bg-amber-950/70 border-amber-500 text-amber-200' };
+      if (v === 'S') return { key: 'main+', icon: '💰', text: '本線で買う（勝負）', sub: '本線の当たりやすさが高いレースです。', cls: 'bg-emerald-950/80 border-emerald-400 text-emerald-100' };
+      if (v === 'B') return { key: 'small', icon: '👌', text: '本線を少なめに', sub: '本線で買えるが、当たりやすさはふつう以下です。', cls: 'bg-sky-950/70 border-sky-500 text-sky-100' };
+      return { key: 'main', icon: '👍', text: '本線で買う', sub: '', cls: 'bg-emerald-950/70 border-emerald-500 text-emerald-100' };
+    }
+    function actionHtml(d) {
+      const a = actionOf(d);
+      if (!a) return '';
+      return `<div class="rounded-xl border-2 p-3 ${a.cls}">
+        <div class="text-base sm:text-lg font-black">${a.icon} このレースは：${a.text}</div>
+        ${a.sub ? `<p class="text-[11px] mt-1 opacity-90">${a.sub}</p>` : ''}
+      </div>`;
+    }
     function anaModeHtml(data) {
       if (data.anaOnly) {
         return `<div class="rounded-xl bg-amber-950/50 border-2 border-amber-400 p-3 space-y-2">
@@ -2834,6 +2853,7 @@ ${fill(pr.p3)}`;
           anaOnly: !!(p2 && p2.anaOnly),
           // AIが出した的中率・オッズ（答え合わせ用）
           aiVerdict: p2 ? (p2.aiVerdict ?? '') : '',
+          action: p2 ? ((actionOf(p2) || {}).key || (p2.anaOnly ? 'anaOnly' : '')) : '',
           betProbSum: p2 ? (p2.betProbSum ?? null) : null,
           probWarn: p2 ? !!p2.probWarn : false,
           aiProbs: p2 ? (p2.bets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : [],
@@ -4409,6 +4429,7 @@ ${refLines.join('\n') || '（なし）'}`;
           : 'bg-emerald-950/80 border-emerald-400 text-emerald-100';
 
         container.innerHTML = `
+          ${actionHtml(data)}
           <!-- 最終結論バナー -->
           <div class="rounded-xl border-2 p-3.5 space-y-2 ${verdictStyle}">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -5268,7 +5289,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.14-5';
+    const APP_VERSION = '2026.12.14-6';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
