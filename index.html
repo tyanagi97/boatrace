@@ -933,6 +933,14 @@
           "スタート展示の並びが枠なりでない時、展示でF・.00が出た時は、本番の進入・スタートを考え直す材料にする（展示の数字だけで決めつけない）",
           "直前情報のプロペラ「新」・部品交換（ピストン・リング・電気・キャブ・シリンダ・シャフト・ギヤ・キャリボ）・チルト・調整重量を確認する"
         ]
+      },
+      newMotors: {
+        title: "7. 新しいモーター（初下ろし）",
+        items: [
+          "桐生：2026/12/21から新しいモーター（初下ろし）。しばらくはモーター2連対率が当てにならない"
+        ],
+        // 初下ろしの日から NEW_MOTOR_DAYS 日の間、その場の予想に注意書きを付ける
+        list: [{ venue: '桐生', from: '2026-12-21' }]
       }
     };
 
@@ -2274,7 +2282,7 @@ ${phase === 3 ? '' : todayPromptBlock(promptVenue(phase))}
 ・場の実績データや場ごとの追記で調整するときも、全国の目安から±10ポイント程度までにとどめる（例：1号艇の1着率を45〜65%の範囲で見る）。当日の展示・進入・ST・機力の差がはっきりしているときだけ、それ以上動かしてよい。
 ・オッズがあるときは、各目のprobを「オッズの見立て＝75÷実オッズ（%）」から大きく離さない（例：10倍の目は7.5%前後）。見立てより高くするのは3倍までにする（見立てより高く見る目は、noteに根拠を一言書く）。記録708点では、AIが見立ての1.3〜3倍と付けた目は実際も見立ての約1.3〜1.9倍当たったが、3倍を超えた目は見立てどおりしか当たらなかった。オッズどおりの数字に合わせにいかず、自分の見立てを書く。
 ・フェーズ1ではvenueBiasMemoに、フェーズ2ではprePostShiftに、根拠にした場の数字を一言書く。
-${venueNoteBlock(promptVenue(phase))}
+${venueNoteBlock(promptVenue(phase))}${newMotorBlock(promptVenue(phase))}
 【1号艇が負ける見込み（フェーズ1・2で必ず出す）】
 ・inLosePct：1号艇が1着にならない見込みを0〜100の整数（%）で出す。全国平均は約45%（1号艇1着率が約55%のため）。1号艇の選手の力・当地成績・モーター・ST・展示（フェーズ2）・進入・外の艇のまくり力から考える。
 ・inLoseReason：その数字にした理由を一文（例：「1号艇のST遅れ、4号艇がまくり型で機力上位」）。
@@ -3992,6 +4000,25 @@ ${d.refLines.join('\n') || '（なし）'}`;
       try { localStorage.setItem('br_venue_notes', JSON.stringify(obj)); return true; } catch (e) { return false; }
     }
 
+    // 新しいモーター（初下ろし）の期間は、モーター2連対率を当てにしないよう伝える（2026.12.21-3）
+    const NEW_MOTOR_DAYS = 60;
+    function newMotorInfo(venue, date = localDate()) {
+      const m = (REFERENCE_DATA.newMotors.list || []).filter(x => x.venue === venue && x.from <= date).sort((a, b) => b.from.localeCompare(a.from))[0];
+      if (!m) return null;
+      const day = Math.round((new Date(date + 'T00:00:00') - new Date(m.from + 'T00:00:00')) / 86400000) + 1;
+      return day <= NEW_MOTOR_DAYS ? { from: m.from, day } : null;
+    }
+    function newMotorBlock(venue) {
+      const m = venue ? newMotorInfo(venue) : null;
+      if (!m) return '';
+      return `
+【新しいモーターの期間（${venue}・${m.from.slice(5).replace('-', '/')}から初下ろし・今日で${m.day}日目）】
+・出走表のモーター2連対率・勝率は、新しいモーターではまだ走った回数が少ないか、前のモーターの数字が残っていることがある。モーターの良し悪しを2連対率で決めない（数字が大きく違っても、何走分かが分からなければ根拠にしない）。
+・機力は、展示タイム・周回展示・前検タイム（あれば）と、この節に入ってからの成績・部品交換で見る。モーターの差が読めない分、選手の力・コース・スタートを重く見て、probを機力の理由で大きく動かさない。
+・場の実績データのうち、コース別の1着率・決まり手などモーターに関係しない数字は今までどおり使ってよい。場ごとの追記にモーターの話があれば、前のモーターのことなので使わない。
+`;
+    }
+
     function venueNoteBlock(venue) {
       const n = venue ? loadVenueNotes()[venue] : null;
       if (!n || !n.text || !n.text.trim()) return '';
@@ -5221,7 +5248,7 @@ ${question}`;
       }
 
       // 5・6. 12月の開催・確認ポイント
-      [['decSchedule', 'text-sky-300'], ['checkPoints', 'text-violet-300']].forEach(([key, color]) => {
+      [['decSchedule', 'text-sky-300'], ['checkPoints', 'text-violet-300'], ['newMotors', 'text-amber-300']].forEach(([key, color]) => {
         const items = REFERENCE_DATA[key].items.filter(matchFilter);
         if (items.length) {
           html += `<div class="space-y-2"><h4 class="font-extrabold ${color} border-b border-slate-700 pb-1">${REFERENCE_DATA[key].title}</h4>
@@ -5417,7 +5444,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.21-2';
+    const APP_VERSION = '2026.12.21-3';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
