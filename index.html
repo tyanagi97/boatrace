@@ -4537,9 +4537,9 @@ ${refLines.join('\n') || '（なし）'}`;
               <span class="px-2 py-1 rounded bg-black/30">合成的中率：<strong>${data.syntheticProb}%</strong></span>
               <span class="px-2 py-1 rounded bg-black/30">合成オッズ：<strong>${escapeHtml(data.syntheticOdds)}</strong></span>
             </div>
-            ${recPointsHtml(data)}
           </div>
           ${anaModeHtml(data)}
+          ${recPointsHtml(data)}
 
           <!-- 1. 最終購入推奨買い目リスト -->
           <div class="space-y-1.5">
@@ -4844,16 +4844,50 @@ ${question}`;
       showToast('最初のAIの予想に戻しました', 'info');
     }
 
-    // AIのおすすめ点数（最大点数との比較）
+    // AIのおすすめ点数（最大点数との比較）。設定と違うときはワンタップでおすすめの点数に切り替えられる
     function recPointsHtml(data) {
       if (!data || data.anaOnly) return '';
       const n = recPointsNum(data);
       if (n === null) return '';
       const max = effMax();
-      const cmp = n > max ? `<span class="text-sky-300 font-bold">設定（${max}点）より多め</span>`
-        : n < max ? `<span class="text-slate-300">設定（${max}点）より少なめ</span>`
-        : `<span class="text-slate-300">設定どおり</span>`;
-      return `<p class="text-[11px] leading-relaxed pt-1"><span class="px-2 py-0.5 rounded bg-sky-900/70 text-sky-200 font-bold">🤖 AIのおすすめ：${n}点</span> ${cmp}${data.recPointsReason ? `｜${escapeHtml(data.recPointsReason)}` : ''}</p>`;
+      const reason = data.recPointsReason ? `<p class="text-[11px] text-slate-300 leading-snug">${escapeHtml(data.recPointsReason)}</p>` : '';
+      if (n === max) return `<div class="rounded-xl border border-slate-600 bg-navy-950/70 p-2.5 space-y-1">
+          <div class="text-sm font-extrabold text-slate-100">🤖 AIのおすすめ：${n}点（設定どおり）</div>${reason}</div>`;
+      const more = n > max;
+      const diff = more ? `設定より${n - max}点多め（追加候補から足します）` : `設定より${max - n}点少なめ（当たりやすい順に残します）`;
+      return `<div id="recPointsCard" class="rounded-xl border-2 ${more ? 'border-sky-400 bg-sky-950/60' : 'border-violet-400 bg-violet-950/50'} p-3 space-y-2">
+          <div class="flex items-baseline justify-between gap-2 flex-wrap">
+            <div class="text-base font-black text-white">🤖 AIのおすすめは <span class="text-2xl ${more ? 'text-sky-300' : 'text-violet-300'}">${n}点</span></div>
+            <div class="text-[11px] text-slate-300">いまの設定：${max}点</div>
+          </div>
+          <p class="text-[11px] font-bold ${more ? 'text-sky-200' : 'text-violet-200'}">${diff}</p>
+          ${reason}
+          <button id="recPointsBtn" onclick="applyRecPoints()" class="w-full py-2.5 rounded-xl ${more ? 'bg-sky-600 hover:bg-sky-500' : 'bg-violet-600 hover:bg-violet-500'} text-white font-extrabold text-sm">👆 おすすめの${n}点で買う</button>
+          <p id="recPointsInfo" class="text-[11px] text-slate-400">押すと下の資金配分の「買」のチェックが切り替わります。AIには聞き直しません。</p>
+        </div>`;
+    }
+    // おすすめの点数にする：本線＋追加候補を当たりやすい順に並べて、上からN点だけ「買」にする（穴目のチェックは変えない）
+    function applyRecPoints() {
+      const d = appState.reports[2];
+      const n = recPointsNum(d);
+      const list = (appState.simBets || []).filter(b => !b.ana || b.extra);
+      if (!n || !list.length) { showToast('切り替える買い目がありません', 'warn'); return; }
+      if (!appState.narrowPrev) appState.narrowPrev = appState.simBets.map(b => b.checked); // 「絞る前に戻す」で戻せるように
+      const main = list.filter(b => !b.extra).sort((a, b) => b.prob - a.prob);
+      const ex = list.filter(b => b.extra).sort((a, b) => b.prob - a.prob);
+      const keep = new Set([...main, ...ex].slice(0, n)); // 本線を先に、足りない分を追加候補から
+      list.forEach(b => { b.checked = keep.has(b); });
+      if (appState.noBuy) setNoBuy(false);
+      recalcSimulation();
+      saveCurrentRace();
+      const ub = document.getElementById('narrowUndoBtn'); if (ub) ub.disabled = false;
+      const kept = list.filter(b => b.checked);
+      const short = n > kept.length ? `（候補が${kept.length}点しかないので${kept.length}点にしました）` : '';
+      const info = document.getElementById('recPointsInfo');
+      if (info) info.innerHTML = `✅ <b class="text-white font-mono">${kept.map(b => b.combo).join(' ')}</b> の${kept.length}点にしました${short}。戻すときは資金配分の「絞る前に戻す」。`;
+      const btn = document.getElementById('recPointsBtn');
+      if (btn) { btn.textContent = `✅ おすすめの${kept.length}点にしました`; }
+      showToast(`おすすめの${kept.length}点にしました`, 'success');
     }
 
     // 最大点数に入らなかった、AIのおすすめ追加候補
@@ -5383,7 +5417,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.21-1';
+    const APP_VERSION = '2026.12.21-2';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
