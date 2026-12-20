@@ -1745,6 +1745,7 @@
       appState.busy = true; apiAbort = new AbortController();
       try {
         const r = await rereadOddsInto(d, imgs);
+        if (!d.anaOnly) applyAppVerdict(d);
         renderStructuredReport(2, d); saveCurrentRace();
         showToast(`オッズを読み直しました（${r.before}通り → ${r.after}通り）`, r.after >= 100 ? 'success' : 'warn');
       } catch (e) {
@@ -1790,6 +1791,7 @@
     }
     // 勝負度はアプリが決める：本線の的中率の合計（記録119レースで、合計が高いほど的中・回収率が高かった）
     const VERDICT_CUTS = [[55, 'S'], [45, 'A'], [35, 'B']];
+    const LOW_EDGE = 1.2; // AIの的中率の合計÷オッズの見立ての合計がこれ未満ならC（2026.12.21-1）
     function applyAppVerdict(d) {
       if (!d || d.anaOnly || appState.anaOnlyReq) return;
       const ps = (d.bets || []).map(b => probNum(b.prob)).filter(v => v != null);
@@ -1800,11 +1802,19 @@
       d.probWarn = sum > 80;
       let v = (VERDICT_CUTS.find(([c]) => sum >= c) || [0, 'C'])[1];
       if (d.probWarn) v = 'B';
+      // AIの見込みがオッズの見立てとほぼ同じ（1.2倍未満）＝人気どおりの目だけ。記録136レースで回収率45%（1.2倍以上は121%）
+      const bs = d.bets || [];
+      const wo = bs.filter(b => probNum(b.prob) != null && oddsNum(b.actualOdds));
+      d.mktRatio = (wo.length && wo.length === bs.length) ? Math.round(wo.reduce((a, b) => a + probNum(b.prob), 0) / wo.reduce((a, b) => a + 75 / oddsNum(b.actualOdds), 0) * 100) / 100 : null;
+      d.lowEdge = d.mktRatio != null && d.mktRatio < LOW_EDGE;
+      if (d.lowEdge) v = 'C';
       const label = { S: 'S（勝負）', A: 'A', B: 'B（少なめに）', C: 'C（見送り候補）' }[v];
       d.finalVerdict = label;
       const aiV = String(d.aiVerdict || '').trim();
       d.verdictReasonAI = d.verdictReasonAI ?? (d.verdictReason || '');
-      d.verdictReason = (d.probWarn
+      d.verdictReason = (d.lowEdge
+        ? `本線の的中率の合計${sum}%は、オッズの見立ての${d.mktRatio}倍しかなく、人気どおりの目です。記録では1.2倍未満のレースは回収率45%（136レース中37レース）だったのでCにしました。`
+        : d.probWarn
         ? `本線の的中率の合計が${sum}%で、80%を超えるのは多すぎます。数字が当てにならないのでBにしました。`
         : `本線の的中率の合計${sum}%から判定（55%以上S・45%以上A・35%以上B・それ未満C）。`)
         + (aiV ? `AIの判定は${aiV}。` : '') + (d.verdictReasonAI ? `（${d.verdictReasonAI}）` : '');
@@ -2262,7 +2272,7 @@ ${phase === 3 ? '' : todayPromptBlock(promptVenue(phase))}
 ・probやシナリオの確率は控えめで現実的な値にする。全国の1号艇1着率は約55%が目安。
 ・prob（シナリオ・買い目・穴目すべて）は%の数字で書く。12%なら 12 と書き、0.12 とは書かない。
 ・場の実績データや場ごとの追記で調整するときも、全国の目安から±10ポイント程度までにとどめる（例：1号艇の1着率を45〜65%の範囲で見る）。当日の展示・進入・ST・機力の差がはっきりしているときだけ、それ以上動かしてよい。
-・オッズがあるときは、各目のprobを「オッズの見立て＝75÷実オッズ（%）」から大きく離さない（例：10倍の目は7.5%前後）。見立てより高くするのは1.3倍までにする。それを超えてよいのは、進入の変化・展示の明確な差・部品交換・風や波の急変がはっきりあるときだけで、その目のnoteに根拠を書く。記録では、AIが見立ての約2倍と付けた目の実際の的中は約1.3倍だった。
+・オッズがあるときは、各目のprobを「オッズの見立て＝75÷実オッズ（%）」から大きく離さない（例：10倍の目は7.5%前後）。見立てより高くするのは3倍までにする（見立てより高く見る目は、noteに根拠を一言書く）。記録708点では、AIが見立ての1.3〜3倍と付けた目は実際も見立ての約1.3〜1.9倍当たったが、3倍を超えた目は見立てどおりしか当たらなかった。オッズどおりの数字に合わせにいかず、自分の見立てを書く。
 ・フェーズ1ではvenueBiasMemoに、フェーズ2ではprePostShiftに、根拠にした場の数字を一言書く。
 ${venueNoteBlock(promptVenue(phase))}
 【1号艇が負ける見込み（フェーズ1・2で必ず出す）】
@@ -2333,7 +2343,7 @@ ${appState.anaOnlyReq ? `【穴狙いモード（今回だけ・上のプロン�
 ・オッズを読み取れたときは、アプリが inLosePct とオッズの見込みの差でこの判断を確かめ直す。
 ・それ以外は false にし、anaSuggestReason は空にする。迷うときは false。`}
 ${appState.anaOnlyReq ? '' : `【勝負度（finalVerdict）の基準（固定）】
-・勝負度は、アプリが本線のprobの合計から決め直す（55%以上S・45%以上A・35%以上B・それ未満C）。finalVerdict にはAIとしての見立てを書く。probを勝負度に合わせて大きくしない。
+・勝負度は、アプリが本線のprobの合計から決め直す（55%以上S・45%以上A・35%以上B・それ未満C）。本線の全部にオッズがあり、probの合計がオッズの見立て（75÷実オッズ）の合計の1.2倍未満なら、人気どおりで妙味が薄いとしてCにする。finalVerdict にはAIとしての見立てを書く。probを勝負度に合わせて大きくしない。
 ・勝負度は「このレースにお金をかける価値」の目安。ほとんどのレースを同じ評価にしない。目安の割合はS 1割・A 3割・B 4割・C 2割。
  - S：本線の合成的中率が45%以上で、本線の半分以上の目がオッズより当たりやすい（probが75÷実オッズの1.3倍以上）。展示・進入も予想どおり。
  - A：本線の合成的中率が35%以上で、オッズに見合っている。
@@ -2529,6 +2539,7 @@ ${fill(pr.p3)}`;
       if (!d || d.anaOnly) return null;
       const v = String(d.finalVerdict || '').trim().charAt(0).toUpperCase();
       if (d.anaSuggest === true) return { key: 'ana', icon: '🎯', text: '穴狙いで少し買う', sub: '1号艇が負けそうなレースです。下の黄色いボタンで穴目を出して、金額は少なめに。', cls: 'bg-amber-950/70 border-amber-400 text-amber-200' };
+      if (v === 'C' && d.lowEdge) return { key: 'skip', icon: '🙅', text: '見送る', sub: `人気どおりの目ばかりで、当たっても割に合いにくいレースです（AIの見込みがオッズの${d.mktRatio}倍）。買うなら少額で。`, cls: 'bg-rose-950/70 border-rose-500 text-rose-200' };
       if (v === 'C') return { key: 'skip', icon: '🙅', text: '見送る', sub: '本線の当たりやすさが低いレースです。買うなら少額で。', cls: 'bg-rose-950/70 border-rose-500 text-rose-200' };
       if (d.probWarn) return { key: 'small', icon: '⚠️', text: '本線を少なめに', sub: 'AIの数字が不自然です。買うなら少額で。', cls: 'bg-amber-950/70 border-amber-500 text-amber-200' };
       if (v === 'S') return { key: 'main+', icon: '💰', text: '本線で買う（勝負）', sub: '本線の当たりやすさが高いレースです。', cls: 'bg-emerald-950/80 border-emerald-400 text-emerald-100' };
@@ -2927,6 +2938,7 @@ ${fill(pr.p3)}`;
           aiVerdict: p2 ? (p2.aiVerdict ?? '') : '',
           action: p2 ? ((actionOf(p2) || {}).key || (p2.anaOnly ? 'anaOnly' : '')) : '',
           betProbSum: p2 ? (p2.betProbSum ?? null) : null,
+          mktRatio: p2 ? (p2.mktRatio ?? null) : null,
           probWarn: p2 ? !!p2.probWarn : false,
           aiProbs: p2 ? (p2.bets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : [],
           anaProbs: p2 ? (p2.anaBets || []).map(b => ({ c: normCombo(b.combo), p: probNum(b.prob), o: oddsNum(b.actualOdds) })) : [],
@@ -2988,6 +3000,7 @@ ${fill(pr.p3)}`;
       return `<div class="rounded-xl bg-navy-950/70 border border-sky-500/30 p-2.5 space-y-1 text-[11px]">
         <div class="font-extrabold text-sky-300">💹 妙味チェック（本線${withOdds.length}点）：妙味あり${good.length}点・売れすぎ${bad.length}点</div>
         <p class="text-slate-200">${msg}</p>
+        ${data.mktRatio != null ? `<p class="${data.lowEdge ? 'text-rose-300' : 'text-slate-300'}">本線全体：AIの見込みはオッズの見立ての${data.mktRatio}倍${data.lowEdge ? '（1.2倍未満＝人気どおり。記録では回収率が低いので見送り候補）' : ''}</p>` : ''}
         ${good.length ? `<p class="text-emerald-300 font-mono">妙味あり：${good.map(b => b.combo).join(' ')}</p>` : ''}
         ${bad.length ? `<p class="text-rose-300 font-mono">売れすぎ：${bad.map(b => b.combo).join(' ')}</p>` : ''}
         <p class="text-slate-500">オッズの見立て＝75÷オッズ。AIの的中率がこれの1.3倍以上なら妙味あり、0.8倍以下なら売れすぎ。AIの的中率が正しい前提なので、「AIの答え合わせ」で確かめながら使ってください。</p>
@@ -3141,6 +3154,14 @@ ${fill(pr.p3)}`;
       else {
         s7 += table(['勝負度', '件数', '的中率', '回収率'], 'SABC'.split('').filter(k => vg[k]).map(k => { const x = sim(vg[k]); return row([k, vg[k].length, `${pc(x.hit, vg[k].length)}%`, `${pc(x.rt, x.st)}%`]); }))
           + note('S・Aほど的中率と回収率が高ければ、勝負度は当てになります。基準をはっきりさせたのは2026.12.11-7からです。');
+      }
+      // AIの見込み÷オッズの見立て（本線の全部にオッズがあるレース）
+      const rq = list.filter(r => { const a = (r.review || {}).aiProbs || []; return !r.review.anaOnly && a.length && a.every(b => b.p != null && b.o); });
+      if (rq.length) {
+        const rr = r => r.review.aiProbs.reduce((a, b) => a + b.p, 0) / r.review.aiProbs.reduce((a, b) => a + 75 / b.o, 0);
+        const bands = [['1.2倍未満', 0, 1.2], ['1.2〜1.5倍', 1.2, 1.5], ['1.5倍以上', 1.5, 99]];
+        s7 += table(['AI÷オッズ', '件数', '的中率', '回収率'], bands.map(([l, lo, hi]) => { const g = rq.filter(r => rr(r) >= lo && rr(r) < hi); if (!g.length) return row([l, 0, '-', '-']); const x = sim(g); return row([l, g.length, `${pc(x.hit, g.length)}%`, `${pc(x.rt, x.st)}%`]); }))
+          + note('本線のAIの的中率の合計÷オッズの見立て（75÷オッズ）の合計。1.2倍未満は人気どおりの目で、2026.12.21-1から勝負度をCにしています。');
       }
       parts.push(s7);
 
@@ -5362,7 +5383,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.20-1';
+    const APP_VERSION = '2026.12.21-1';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
