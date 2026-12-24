@@ -1207,23 +1207,24 @@ ${url}
       const box = document.getElementById('pickBody');
       const d = loadPick()[`${jstYmd()}|${v}`];
       const btn = document.getElementById('pickBtn');
-      if (btn && !pickRun) btn.textContent = d ? (d.races.some(x => x.hit == null) ? '📖 残りを読む' : '🔄 読み直す') : '📖 読む';
+      if (btn && !pickRun) btn.textContent = d ? (d.races.some(x => x.hit == null && x.inWin == null) ? '📖 残りを読む' : '🔄 読み直す') : '📖 読む';
       if (!d) { box.innerHTML = `<p class="text-slate-400">「読む」を押すと、${escapeHtml(v)}の今日の出走表を1Rずつ読み、読めた分から並べます（全部で1〜3分ほど。途中で止められます）。開催していない日は読めません。</p>`; return; }
       const now = jstHm();
       const list = d.races.slice().map(x => ({ ...x, past: !!(x.deadline && x.deadline < now) }));
-      const live = list.filter(x => !x.past && x.hit != null).sort((a, b) => b.hit - a.hit || b.inWin - a.inWin);
+      const live = list.filter(x => !x.past && x.hit != null).sort((a, b) => b.hit - a.hit || (b.inWin || 0) - (a.inWin || 0));
+      const liveIn = list.filter(x => !x.past && x.hit == null && x.inWin != null).sort((a, b) => b.inWin - a.inWin);
       const top = new Set(live.slice(0, 3).map(x => x.r));
-      const order = [...live, ...list.filter(x => !x.past && x.hit == null), ...list.filter(x => x.past).sort((a, b) => a.r - b.r)];
+      const order = [...live, ...liveIn, ...list.filter(x => !x.past && x.hit == null && x.inWin == null), ...list.filter(x => x.past).sort((a, b) => a.r - b.r)];
       const t = new Date(d.at);
       box.innerHTML = `
-        <div class="text-[11px] text-slate-400">${escapeHtml(v)}・${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}に読んだ見立て｜見立て ${d.races.filter(x => x.hit != null).length}/12R${d.fails ? `｜読めなかった${d.fails}回（「残りを読む」でやり直せます）` : ''}</div>
+        <div class="text-[11px] text-slate-400">${escapeHtml(v)}・${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}に読んだ見立て｜読めた ${d.races.filter(x => x.hit != null || x.inWin != null).length}/12R${d.fails ? `｜読めなかった${d.fails}回（「残りを読む」でやり直せます）` : ''}</div>
         ${order.map(x => {
           const mark = x.past ? '⏱' : top.has(x.r) ? '⭐' : '';
           const cls = x.past ? 'opacity-40' : top.has(x.r) ? 'border-emerald-400/70 bg-emerald-950/40' : 'border-slate-700 bg-navy-950/70';
           return `<button onclick="pickStart(${x.r})" class="w-full text-left rounded-xl border ${cls} p-2.5 active:scale-[0.99]">
             <div class="flex items-center justify-between gap-2">
               <span class="font-extrabold text-white text-sm">${mark} ${x.r}R <span class="text-[11px] font-normal text-slate-400">${x.deadline ? `締切 ${escapeHtml(x.deadline)}${x.past ? '（締切済）' : ''}` : ''}</span></span>
-              <span class="shrink-0 text-[11px] text-slate-300">${x.hit != null ? `本線6点で <b class="text-emerald-300 text-sm">${x.hit}%</b>` : '<span class="text-slate-500">読めず</span>'}${x.inWin != null ? `｜1号艇1着 ${x.inWin}%` : ''}</span>
+              <span class="shrink-0 text-[11px] text-slate-300">${x.hit != null ? `本線6点で <b class="text-emerald-300 text-sm">${x.hit}%</b>` : x.inWin != null ? '<span class="text-slate-500">6点の見込みなし</span>' : '<span class="text-slate-500">読めず</span>'}${x.inWin != null ? `｜1号艇1着 ${x.inWin}%` : ''}</span>
             </div>
             ${x.note ? `<div class="mt-1 text-[11px] text-slate-300 leading-snug">${escapeHtml(x.note)}</div>` : ''}
           </button>`;
@@ -1254,14 +1255,16 @@ ${url(r)}
 ・deadline：${r}Rの締切予定時刻（例 "14:32"、24時間表記。ページ上部の時刻の表にある）
 ・inWin：1号艇が1着になる見込み（%の数字）。全国平均は約55%。級別・全国勝率と当地勝率・平均ST・F持ち・モーター2連対率を、内側の2・3号艇と外の4号艇との比べ方で見る
 ・hit：一番まとまる本線6点（ふつうは1号艇1着から2・3着を組んだ6点。1号艇が弱ければ別の形でもよい）を買ったときに当たる見込み（%の数字）。これまでの記録では、本線6点前後の的中はおよそ3〜4割。1号艇が強くても2・3着が混戦なら低くする
-・note：理由を40字以内（例「1号艇A1で勝率差大。2・3着は2・3号艇が有力」）
+・note：理由を40字以内（例「1号艇A1で勝率差大。2・3着は2・3号艇が有力」）。40字を超えない
+・inWin と hit は、ページが読めたら両方とも必ず数字だけで書く（例 inWin: 62, hit: 38）。「%」や文章は付けない
 ・見込みは控えめに。出走表だけの見立てで、展示・オッズはまだ無い。考えすぎず手短に。
 ・ページを読めなかった、またはまだ出走表が出ていないときは inWin・hit を書かずに race だけ書く。数字を推測で埋めない。
 ${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`;
       const o0 = loadPick();
       let prevRaces = (o0[key] && o0[key].races) || [];
-      if (prevRaces.length && prevRaces.every(x => x.hit != null)) prevRaces = [];   // 全部読めていれば「読み直す」＝最初から
-      const races = Array.from({ length: 12 }, (_, i) => prevRaces.find(x => x.r === i + 1 && x.hit != null) ? { ...prevRaces.find(x => x.r === i + 1) } : { r: i + 1, deadline: '', inWin: null, hit: null, note: '' });
+      if (prevRaces.length && prevRaces.every(x => x.hit != null || x.inWin != null)) prevRaces = [];   // 全部読めていれば「読み直す」＝最初から
+      const got = (x) => x && (x.hit != null || x.inWin != null);
+      const races = Array.from({ length: 12 }, (_, i) => got(prevRaces.find(x => x.r === i + 1)) ? { ...prevRaces.find(x => x.r === i + 1) } : { r: i + 1, deadline: '', inWin: null, hit: null, note: '' });
       const run = pickRun = { cancel: false, ctrls: new Set(), t0: Date.now(), done: 0, ok: 0, fails: 0, okPages: 0 };
       const save = () => { const o = loadPick(); o[key] = { at: Date.now(), races, okPages: run.okPages, fails: run.fails }; savePick(o); };
       const status = () => {
@@ -1282,20 +1285,22 @@ ${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`;
         try {
           const d = await geminiJson(prompt(r), [], schema, { urls: true, signal: c.signal });
           run.okPages += (d._webRaw || []).filter(x => /SUCCESS/i.test(x.st)).length;
-          const pct = (n) => { const f = Number(n); if (!isFinite(f) || f <= 0) return null; return Math.round(f <= 1 ? f * 100 : Math.min(f, 99)); };
+          const pct = (n) => { const m = String(n ?? '').replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).match(/\d+(\.\d+)?/); const f = m ? parseFloat(m[0]) : NaN; if (!isFinite(f) || f <= 0) return null; return Math.round(f <= 1 ? f * 100 : Math.min(f, 99)); };
           const dl = (String(d.deadline || '').match(/(\d{1,2}):(\d{2})/) || []);
-          races[r - 1] = { r, deadline: dl[0] ? `${dl[1].padStart(2, '0')}:${dl[2]}` : '', inWin: pct(d.inWin), hit: pct(d.hit), note: String(d.note || '').slice(0, 60) };
-          if (races[r - 1].hit != null) run.ok++; else run.fails++;
+          races[r - 1] = { r, deadline: dl[0] ? `${dl[1].padStart(2, '0')}:${dl[2]}` : '', inWin: pct(d.inWin), hit: pct(d.hit ?? d.hitPct ?? d.hit6), note: String(d.note || '').slice(0, 60) };
+          // ページが読めた（1号艇の見込みか締切が出た）なら「読めた」。6点の見込みだけ抜けたときは、1号艇の見込みで並べる
+          const x = races[r - 1];
+          if (x.hit != null || x.inWin != null) run.ok++; else run.fails++;
         } catch (e) {
           run.fails++;
         } finally {
           clearTimeout(to); run.ctrls.delete(c); run.done++;
           // 最初の3つが全部読めなければ、公式サイトを読めない状態とみて打ち切る（待たせすぎないため）
-          if (!run.cancel && run.fails >= 3 && run.ok === run.ok0) { run.giveUp = true; cancelPick(); }
+          if (!run.cancel && run.fails >= 3 && run.ok === run.ok0 && !races.some(y => y.inWin != null || y.deadline)) { run.giveUp = true; cancelPick(); }
           if (!run.cancel) { save(); reRender(); }
         }
       };
-      const todo = races.filter(x => x.hit == null).map(x => x.r);
+      const todo = races.filter(x => !got(x)).map(x => x.r);
       run.done = 12 - todo.length; run.ok = run.done; run.ok0 = run.ok;
       try {
         let i = 0;
@@ -1310,8 +1315,8 @@ ${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`;
         const sec = Math.round((Date.now() - run.t0) / 1000);
         if (run.giveUp) showToast('最初の3レースを続けて読めなかったので止めました。開催日か、APIキー・モデルを確かめてください', 'warn');
         else if (run.cancel) showToast(`止めました（読めた分は残っています。もう一度「読む」で残りだけ読みます）`, 'info');
-        else if (!races.some(x => x.hit != null)) showToast('出走表を読めませんでした（開催していない日か、公式サイトを読めなかった）', 'warn');
-        else showToast(`${v}：${races.filter(x => x.hit != null).length}/12R読めました（${sec}秒）`, 'success');
+        else if (!races.some(got)) showToast('出走表を読めませんでした（開催していない日か、公式サイトを読めなかった）', 'warn');
+        else showToast(`${v}：${races.filter(got).length}/12R読めました（${sec}秒）`, 'success');
       }
     }
     function pickStart(r) {
@@ -5797,7 +5802,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.25-2';
+    const APP_VERSION = '2026.12.25-3';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
