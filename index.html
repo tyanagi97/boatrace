@@ -296,14 +296,14 @@
 
       <!-- 予想に使うプロンプト・今回だけの点数指定 -->
       <div class="rounded-xl bg-navy-950/80 border border-amber-500/25 p-2.5 space-y-2">
-        <div>
+        <div class="hidden">
           <div class="text-[11px] font-bold text-slate-400 mb-1">使うプロンプト（✓の方で予想）</div>
           <div class="flex gap-1 bg-navy-900 p-1 rounded-xl border border-slate-700">
             <button type="button" id="useSet-A" onclick="setActivePromptSet('A')"></button>
             <button type="button" id="useSet-B" onclick="setActivePromptSet('B')"></button>
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-1 gap-2">
           <label class="text-[11px] font-bold text-slate-400">今回の点数（買い目）
             <select id="racePointsSelect" onchange="onRaceOptChange()" class="w-full mt-0.5 rounded-xl bg-navy-900 border border-slate-700 text-white text-base sm:text-sm px-2 py-2">
               <option value="">設定どおり</option>
@@ -312,7 +312,7 @@
               <option value="12">12点</option><option value="15">15点</option><option value="20">20点</option>
             </select>
           </label>
-          <label class="text-[11px] font-bold text-slate-400">本線か穴狙いか
+          <label class="hidden text-[11px] font-bold text-slate-400">本線か穴狙いか
             <select id="raceAnaSelect" onchange="onRaceOptChange()" class="w-full mt-0.5 rounded-xl bg-navy-900 border border-slate-700 text-white text-base sm:text-sm px-2 py-2">
               <option value="">AIが判断（穴向きなら知らせる）</option>
               <option value="only">最初から穴狙いだけ</option>
@@ -327,7 +327,7 @@
           <input type="checkbox" id="raceWebCheck" onchange="onRaceWebChange()" class="w-5 h-5 accent-sky-500 shrink-0">
           <span class="text-xs font-bold text-sky-200">🌐 公式サイトから読む（試し）<span class="block font-normal text-[10px] text-slate-400">場とRを選べば、出走表・直前情報・オッズ・結果をAIが公式サイト（boatrace.jp）から読みます。スクショ無しでも分析できます</span></span>
         </label>
-        <p class="text-[10px] text-slate-500">資金が少ないときは「今回の点数」で絞れます。このレースだけに効き、プロンプト内の点数指示より優先します。本線と穴目は混ぜずに、どちらか一方で出します。穴狙い向きのレースは、フェーズ2の結果でAIが知らせます。</p>
+        <p class="text-[10px] text-slate-500">資金が少ないときは「今回の点数」で絞れます。このレースだけに効き、プロンプト内の点数指示より優先します。本線か穴狙いかはAIが判断し、穴狙い向きならフェーズ2で自動的に穴狙いの買い目を出します。</p>
       </div>
 
       <!-- 実行ボタン -->
@@ -588,7 +588,7 @@
         <button onclick="closeModal('promptModal')" class="text-slate-400 hover:text-white p-1.5 text-lg">✕</button>
       </div>
       <div class="p-4 overflow-y-auto space-y-3 text-xs">
-        <div class="flex gap-1 bg-navy-950 p-1 rounded-xl border border-slate-700">
+        <div class="hidden flex gap-1 bg-navy-950 p-1 rounded-xl border border-slate-700">
           <button type="button" id="editSet-A" onclick="openPromptEditor('A')" class="flex-1 py-2 rounded-lg text-xs font-extrabold"></button>
           <button type="button" id="editSet-B" onclick="openPromptEditor('B')" class="flex-1 py-2 rounded-lg text-xs font-extrabold"></button>
         </div>
@@ -596,11 +596,11 @@
           <label class="font-bold text-slate-300">名前（12文字まで）
             <input type="text" id="setNameInput" maxlength="12" class="w-full mt-0.5 rounded-xl bg-navy-950 border border-slate-700 text-white text-base px-2.5 py-2 focus:outline-none focus:border-amber-400">
           </label>
-          <label class="flex items-center gap-2 rounded-xl bg-navy-950 border border-amber-500/40 px-2.5 py-2.5 font-bold text-amber-200">
+          <label class="hidden flex items-center gap-2 rounded-xl bg-navy-950 border border-amber-500/40 px-2.5 py-2.5 font-bold text-amber-200">
             <input type="checkbox" id="useThisSetChk" class="w-5 h-5 accent-amber-500">このパターンで予想する
           </label>
         </div>
-        <button type="button" id="copyOtherSetBtn" onclick="copyOtherSetToForm()" class="w-full py-2 rounded-xl bg-navy-800 border border-slate-600 text-slate-200 font-bold"></button>
+        <button type="button" id="copyOtherSetBtn" onclick="copyOtherSetToForm()" class="hidden w-full py-2 rounded-xl bg-navy-800 border border-slate-600 text-slate-200 font-bold"></button>
         <button onclick="copyPromptAllText()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-navy-950 font-extrabold">📋 プロンプト全文をコピー（読める形）</button>
         <button type="button" onclick="pasteAllPrompts()" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-95 text-white font-extrabold">📥 まとめて貼り付け（見出しで自動で振り分け）</button>
         <div id="bulkPasteBox" class="hidden space-y-1.5 rounded-xl bg-navy-950 border border-sky-500/40 p-2.5">
@@ -1023,6 +1023,7 @@
 
     // 予想に使うパターンを切り替える（appState.prompts / maxPoints は常に「使う方」を指す）
     function setActivePromptSet(set, silent = false) {
+      set = 'A'; // パターンBは使わない（2026.12.24-4。Bの中身は端末に残るが予想には使わない）
       if (!appState.sets[set]) return;
       appState.activeSet = set;
       appState.prompts = appState.sets[set].prompts;
@@ -1066,7 +1067,7 @@
     // 本線と穴目を混ぜて出す「おまかせ」「穴目1〜3点」は廃止（本線か穴狙いのどちらか一方で出す）
     function anaAuto() { return false; }
     // 「最初から穴狙いだけ」：フェーズ2の分析ボタンで穴狙いモードを使う
-    function anaOnlyPreset() { return raceOpt('ana') === 'only'; }
+    function anaOnlyPreset() { return false; } // 「最初から穴狙いだけ」は廃止（AIが判断して自動で切り替える。2026.12.24-4）
     // 通常の予想では穴目を出さない（穴を狙うときは穴狙いモードで穴目だけを bets に出す）
     function effAnaMax() { return 0; }
     // AIのおすすめ点数が最大点数を超えたときの追加候補（最大点数の外。シミュレーターでは初期オフ）
@@ -1179,7 +1180,7 @@ ${url}
     }
 
     function openPromptEditor(set) {
-      editingSet = set || appState.activeSet;
+      editingSet = 'A';
       const d = appState.sets[editingSet];
       fillPromptForm({ maxPoints: d.maxPoints, prompts: d.prompts, name: d.name });
       ['A', 'B'].forEach(k => {
@@ -2547,7 +2548,7 @@ ${fill(pr.p3)}`;
       appState.retryAfterCancel = false;
       btn.classList.add('opacity-50', 'cursor-not-allowed');
       document.getElementById('loadingSlowHint').classList.add('hidden');
-      document.getElementById('loadingTitle').textContent = PHASE_CONFIG[phase].loadingTitle;
+      document.getElementById('loadingTitle').textContent = appState.anaOnlyReq && appState.anaAutoFrom ? '🎯 穴狙い向きと判断したので、穴狙いの買い目を出しています…' : PHASE_CONFIG[phase].loadingTitle;
       loadingCard.classList.remove('hidden');
       loadingCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
       const t0 = Date.now();
@@ -2563,7 +2564,8 @@ ${fill(pr.p3)}`;
         // フェーズ2は、オッズだけを読む呼び出しを予想と同時に走らせる（急ぎモードでも。待ち時間はほぼ増えない。2026.12.24-2）
         // 公式サイトから読むときは、3連単オッズのページもオッズだけ別に読む（2026.12.24-3）
         const oddsUrl = phase === 2 && webUrls ? webUrls.find(x => x.k === '3連単オッズ').u : '';
-        const oddsP = (phase === 2 && (imgs.length || oddsUrl)) ? Promise.all([
+        const autoFrom = appState.anaOnlyReq ? appState.anaAutoFrom : null;
+        const oddsP = (!autoFrom && phase === 2 && (imgs.length || oddsUrl)) ? Promise.all([
           imgs.length ? readOddsOnly(imgs).catch(e => ({ err: e })) : null,
           oddsUrl ? readOddsWeb(oddsUrl).catch(e => ({ err: e })) : null
         ]).then(([a, w]) => {
@@ -2587,6 +2589,12 @@ ${fill(pr.p3)}`;
         normProbUnits(parsed);
         dropBadCombos(parsed);
         if (phase === 2) {
+          if (autoFrom) {
+            // 自動の穴狙いでは、本線の予想で読んだオッズをそのまま使う（読み直さない）
+            parsed.oddsAll = oddsMapToStr({ ...parseOddsAll(parsed.oddsAll), ...parseOddsAll(autoFrom.oddsAll) });
+            if (autoFrom.oddsReread) parsed.oddsReread = autoFrom.oddsReread;
+            if (autoFrom._web && !parsed._web) parsed._web = autoFrom._web;
+          }
           applyMarket(parsed);
           const n = parsed.mkt ? parsed.mkt.n : 0;
           if (oddsP) {
@@ -2598,6 +2606,16 @@ ${fill(pr.p3)}`;
         }
         if (appState.anaOnlyReq) {
           finishAnaOnly(parsed);
+          if (autoFrom) {
+            parsed.anaAuto = true;
+            // 条件に合う穴目が1つも残らなかったら、本線の予想のまま
+            if (!(parsed.bets || []).length) {
+              autoFrom.anaAutoNone = true;
+              renderStructuredReport(2, autoFrom); saveCurrentRace();
+              showToast('穴狙い向きでしたが、根拠のある穴目が見つからなかったので本線の予想のままです', 'warn');
+              return;
+            }
+          }
           // 通常の予想は残しておき、「通常の予想に戻す」で戻せるようにする
           if (appState.reports[2] && !appState.reports[2].anaOnly) appState.reports.p2normal = appState.reports[2];
         } else if (phase === 2) { filterAnaBets(parsed); prepExtraBets(parsed); applyAppVerdict(parsed); }
@@ -2606,7 +2624,7 @@ ${fill(pr.p3)}`;
           const old = phase === 2 && appState.reports[2].anaOnly && appState.reports.p2normal ? appState.reports.p2normal : appState.reports[phase];
           appState.reports[`p${phase}prev`] = phase === 2 ? { r: old, orig: appState.reports.p2orig } : { r: old, lock: appState.lockedPhase1Summary };
         }
-        if (phase === 2 && !appState.anaOnlyReq) { delete appState.reports.p2normal; delete appState.reports.p2orig; }
+        if (phase === 2 && !appState.anaOnlyReq) { delete appState.reports.p2normal; delete appState.reports.p2orig; delete appState.reports.p2ana; }
         appState.reports[phase] = parsed;
 
         // フェーズ1ならロック保存
@@ -2622,6 +2640,8 @@ ${fill(pr.p3)}`;
         }
         saveCurrentRace();
         showToast(`フェーズ${phase}の分析が完了しました（${Math.round((Date.now() - t0) / 1000)}秒・${lastCall.model || appState.model}）`, 'success');
+        // AIが穴狙い向きと判断したら、そのまま穴狙いの買い目を出す（2026.12.24-4）
+        if (phase === 2 && !appState.anaOnlyReq && parsed.anaSuggest === true) appState.anaAutoNext = parsed;
 
       } catch (err) {
         console.error(err);
@@ -2639,6 +2659,13 @@ ${fill(pr.p3)}`;
         loadingCard.classList.add('hidden');
         const again = appState.anaOnlyReq;
         appState.anaOnlyReq = false;
+        appState.anaAutoFrom = null;
+        const autoNext = appState.anaAutoNext; appState.anaAutoNext = null;
+        if (autoNext && !appState.retryAfterCancel && appState.reports[2] === autoNext) {
+          appState.anaAutoFrom = autoNext;
+          showToast('AIが穴狙い向きと判断しました。穴狙いの買い目を出します', 'info');
+          setTimeout(() => runAnalysis(true), 300);
+        }
         if (appState.retryAfterCancel) {
           appState.retryAfterCancel = false;
           showToast('送り直します', 'info');
@@ -2666,7 +2693,7 @@ ${fill(pr.p3)}`;
     function actionOf(d) {
       if (!d || d.anaOnly) return null;
       const v = String(d.finalVerdict || '').trim().charAt(0).toUpperCase();
-      if (d.anaSuggest === true) return { key: 'ana', icon: '🎯', text: '穴狙いで少し買う', sub: '1号艇が負けそうなレースです。下の黄色いボタンで穴目を出して、金額は少なめに。', cls: 'bg-amber-950/70 border-amber-400 text-amber-200' };
+      if (d.anaSuggest === true) return { key: 'ana', icon: '🎯', text: '穴狙いで少し買う', sub: '1号艇が負けそうなレースです。穴狙いの買い目にするときは黄色いボタンで。金額は少なめに。', cls: 'bg-amber-950/70 border-amber-400 text-amber-200' };
       if (v === 'C' && d.lowEdge) return { key: 'skip', icon: '🙅', text: '見送る', sub: `人気どおりの目ばかりで、当たっても割に合いにくいレースです（AIの見込みがオッズの${d.mktRatio}倍）。買うなら少額で。`, cls: 'bg-rose-950/70 border-rose-500 text-rose-200' };
       if (v === 'C') return { key: 'skip', icon: '🙅', text: '見送る', sub: '本線の当たりやすさが低いレースです。買うなら少額で。', cls: 'bg-rose-950/70 border-rose-500 text-rose-200' };
       if (d.probWarn) return { key: 'small', icon: '⚠️', text: '本線を少なめに', sub: 'AIの数字が不自然です。買うなら少額で。', cls: 'bg-amber-950/70 border-amber-500 text-amber-200' };
@@ -2684,28 +2711,37 @@ ${fill(pr.p3)}`;
     }
     function anaModeHtml(data) {
       if (data.anaOnly) {
+        const nr = appState.reports.p2normal;
         return `<div class="rounded-xl bg-amber-950/50 border-2 border-amber-400 p-3 space-y-2">
-          <div class="text-sm font-black text-amber-300">🎯 穴狙いモード</div>
+          <div class="text-sm font-black text-amber-300">${data.anaAuto ? '🤖 AIが穴狙い向きと判断 → 穴狙いの買い目' : '🎯 穴狙いモード'}</div>
+          ${data.anaAuto && nr && nr.anaSuggestReason ? `<p class="text-[11px] text-slate-200 leading-relaxed">理由：${escapeHtml(nr.anaSuggestReason)}</p>` : ''}
           <p class="text-[11px] text-slate-300 leading-relaxed">本命の目（実オッズ${ANA_MIN_ODDS}倍未満）は入れず、根拠のある穴目だけを出しています。当たる回数は少ないので、金額は控えめに。${data.anaDropped ? `条件に合わない目${data.anaDropped}点はアプリが外しました。` : ''}</p>
-          ${appState.reports.p2normal ? `<button onclick="restoreNormalP2()" class="w-full py-2 rounded-lg bg-navy-800 border border-slate-600 text-slate-200 text-xs font-bold">通常の予想に戻す</button>` : ''}
+          ${appState.reports.p2normal ? `<button onclick="restoreNormalP2()" class="w-full py-2 rounded-lg bg-navy-800 border border-slate-600 text-slate-200 text-xs font-bold">本線の予想を見る</button>` : ''}
         </div>`;
       }
       if (data.anaSuggest === true) {
         return `<div class="rounded-xl bg-amber-950/50 border-2 border-amber-400 p-3 space-y-2">
           <div class="text-sm font-black text-amber-300">🤖 AIのおすすめ：このレースは穴狙い向き</div>
           ${data.anaSuggestReason ? `<p class="text-[11px] text-slate-200 leading-relaxed">${escapeHtml(data.anaSuggestReason)}</p>` : ''}
-          <button onclick="runAnalysis(true)" class="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-95 text-white text-xs sm:text-sm font-extrabold">🎯 穴狙いの買い目を出す（AIにもう一度聞く）</button>
-          <p class="text-[10px] text-slate-400">押すと、下の本線の代わりに穴目だけの予想になります。本線に戻すこともできます。</p>
+          ${data.anaAutoNone ? '<p class="text-[11px] text-slate-300">根拠のある穴目が見つからなかったので、下の本線の予想を出しています。</p>' : `<button onclick="backToAnaP2()" class="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 active:scale-95 text-white text-xs sm:text-sm font-extrabold">🎯 ${appState.reports.p2ana ? '穴狙いの買い目に戻す' : '穴狙いの買い目を出す（AIにもう一度聞く）'}</button>`}
         </div>`;
       }
-      return `<div class="space-y-1">
-        ${data.anaSuggest === false ? `<p class="text-[11px] text-emerald-300">🤖 AIの判断：このレースは本線で買うのがおすすめです（穴狙い向きではありません）。</p>` : ''}
-        <button onclick="runAnalysis(true)" class="w-full py-2 rounded-xl bg-navy-800 border border-amber-600/60 text-amber-300 text-xs font-bold active:scale-95">🎯 それでも穴狙いにする（AIにもう一度聞く）</button>
-      </div>`;
+      return data.anaSuggest === false ? `<p class="text-[11px] text-emerald-300">🤖 AIの判断：このレースは本線向きなので、本線の買い目を出しています。</p>` : '';
+    }
+    function backToAnaP2() {
+      const a = appState.reports.p2ana;
+      if (!a) { runAnalysis(true); return; }
+      appState.reports.p2normal = appState.reports[2];
+      appState.reports[2] = a;
+      delete appState.reports.p2ana;
+      renderStructuredReport(2, a);
+      saveCurrentRace();
+      showToast('穴狙いの買い目に戻しました', 'info');
     }
     function restoreNormalP2() {
       const n = appState.reports.p2normal;
       if (!n) return;
+      if (appState.reports[2] && appState.reports[2].anaOnly) appState.reports.p2ana = appState.reports[2];
       appState.reports[2] = n;
       delete appState.reports.p2normal;
       renderStructuredReport(2, n);
@@ -3073,6 +3109,7 @@ ${fill(pr.p3)}`;
           noBuy: !!appState.noBuy,
           noBuyReason: appState.noBuy ? (appState.noBuyReason || 'late') : '',
           anaOnly: !!(p2 && p2.anaOnly),
+          anaAuto: !!(p2 && p2.anaAuto),
           // AIが出した的中率・オッズ（答え合わせ用）
           aiVerdict: p2 ? (p2.aiVerdict ?? '') : '',
           action: p2 ? ((actionOf(p2) || {}).key || (p2.anaOnly ? 'anaOnly' : '')) : '',
@@ -5518,7 +5555,7 @@ ${question}`;
       document.getElementById('racePointsSelect').value = (r.opts && r.opts.points) || '';
       { const fc = document.getElementById('raceFastCheck'); if (fc) fc.checked = !!(r.opts && r.opts.fast); }
       { const wc = document.getElementById('raceWebCheck'); if (wc) { let last = ''; try { last = localStorage.getItem('br_web_last') || ''; } catch (e) {} wc.checked = r.opts && r.opts.web !== undefined ? !!r.opts.web : !!last; } }
-      document.getElementById('raceAnaSelect').value = (r.opts && r.opts.ana === 'only') ? 'only' : '';
+      document.getElementById('raceAnaSelect').value = '';
       updateMaxPointsLabels();
       document.getElementById('memoInput').value = appState.memos[r.phase || 1] || '';
       updateLockBadge();
@@ -5581,7 +5618,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.24-3';
+    const APP_VERSION = '2026.12.24-4';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
