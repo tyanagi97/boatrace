@@ -582,7 +582,7 @@
           <button id="pickBtn" onclick="runPick()" class="shrink-0 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-extrabold">📖 読む</button>
         </div>
         <div id="pickBody" class="space-y-2"></div>
-        <p class="text-[10px] text-slate-500 leading-relaxed">・「当たりやすい」＝1号艇が強く、本線6点ほどで取れそうなレース。AIの見立てで、まだ答え合わせの記録はありません。<br>・当たりやすいレースは配当も安くなりがちです。フェーズ2でオッズを見て「見送る」になることもあります（これまでの記録では、AIの見込みがオッズとほぼ同じ人気どおりのレースは、100円ずつの回収率が45%でした）。<br>・公式サイトを1回に12ページ読みます。読んだ結果は今日のうちは端末に残るので、同じ場をもう一度開いても読み直しません。</p>
+        <p class="text-[10px] text-slate-500 leading-relaxed">・1Rずつ読むので、全部で1〜3分ほどかかります。読めた分から並び、途中で「止める」を押しても読めた分は残ります。<br>・「当たりやすい」＝1号艇が強く、本線6点ほどで取れそうなレース。AIの見立てで、まだ答え合わせの記録はありません。<br>・当たりやすいレースは配当も安くなりがちです。フェーズ2でオッズを見て「見送る」になることもあります（これまでの記録では、AIの見込みがオッズとほぼ同じ人気どおりのレースは、100円ずつの回収率が45%でした）。<br>・公式サイトを1場で12ページ読みます。読んだ結果は今日のうちは端末に残るので、同じ場をもう一度開いても読み直しません。</p>
       </div>
     </div>
   </div>
@@ -1207,8 +1207,8 @@ ${url}
       const box = document.getElementById('pickBody');
       const d = loadPick()[`${jstYmd()}|${v}`];
       const btn = document.getElementById('pickBtn');
-      if (btn && !btn.disabled) btn.textContent = d ? '🔄 読み直す' : '📖 読む';
-      if (!d) { box.innerHTML = `<p class="text-slate-400">「読む」を押すと、${escapeHtml(v)}の今日の出走表を読みます（30秒〜1分ほど）。開催していない日は読めません。</p>`; return; }
+      if (btn && !pickRun) btn.textContent = d ? (d.races.some(x => x.hit == null) ? '📖 残りを読む' : '🔄 読み直す') : '📖 読む';
+      if (!d) { box.innerHTML = `<p class="text-slate-400">「読む」を押すと、${escapeHtml(v)}の今日の出走表を1Rずつ読み、読めた分から並べます（全部で1〜3分ほど。途中で止められます）。開催していない日は読めません。</p>`; return; }
       const now = jstHm();
       const list = d.races.slice().map(x => ({ ...x, past: !!(x.deadline && x.deadline < now) }));
       const live = list.filter(x => !x.past && x.hit != null).sort((a, b) => b.hit - a.hit || b.inWin - a.inWin);
@@ -1216,7 +1216,7 @@ ${url}
       const order = [...live, ...list.filter(x => !x.past && x.hit == null), ...list.filter(x => x.past).sort((a, b) => a.r - b.r)];
       const t = new Date(d.at);
       box.innerHTML = `
-        <div class="text-[11px] text-slate-400">${escapeHtml(v)}・${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}に読んだ見立て｜出走表 ${d.okPages ?? '?'}/12ページ読めた${d.fails ? `｜読めなかった呼び出し${d.fails}回` : ''}</div>
+        <div class="text-[11px] text-slate-400">${escapeHtml(v)}・${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}に読んだ見立て｜見立て ${d.races.filter(x => x.hit != null).length}/12R${d.fails ? `｜読めなかった${d.fails}回（「残りを読む」でやり直せます）` : ''}</div>
         ${order.map(x => {
           const mark = x.past ? '⏱' : top.has(x.r) ? '⭐' : '';
           const cls = x.past ? 'opacity-40' : top.has(x.r) ? 'border-emerald-400/70 bg-emerald-950/40' : 'border-slate-700 bg-navy-950/70';
@@ -1230,55 +1230,89 @@ ${url}
         }).join('')}
         <p class="text-[10px] text-slate-500">レースを押すと、そのレースを「公式サイトから読む」をオンにして開きます（フェーズ1の分析ボタンを押してください）。⭐は締切前で上位3つ。</p>`;
     }
+    // 1Rずつ別々に読む（同時に3つまで・1つ75秒で打ち切り）。読めた分から順に画面に出す（2026.12.25-2）
+    let pickRun = null;
+    const PICK_TIMEOUT = 75000, PICK_PAR = 3;
+    function cancelPick() { if (pickRun) { pickRun.cancel = true; pickRun.ctrls.forEach(c => c.abort()); } }
     async function runPick() {
+      if (pickRun) { cancelPick(); return; }
       if (!appState.apiKey) { showToast('先にGemini APIキーを設定してください', 'warn'); openModal('settingsModal'); return; }
       const v = document.getElementById('pickVenue').value;
       const jcd = VENUES.indexOf(v) + 1;
       if (jcd < 1) return;
       const btn = document.getElementById('pickBtn');
-      const old = btn.textContent;
-      btn.disabled = true; btn.textContent = '読み取り中…';
-      document.getElementById('pickBody').innerHTML = `<p class="text-emerald-300">${escapeHtml(v)}の出走表を読んでいます（30秒〜1分ほど）…</p>`;
-      const hd = jstYmd();
+      const sel = document.getElementById('pickVenue');
+      const hd = jstYmd(), key = `${hd}|${v}`;
       const url = (r) => `https://www.boatrace.jp/owpc/pc/race/racelist?rno=${r}&jcd=${String(jcd).padStart(2, '0')}&hd=${hd}`;
       const S = { type: 'STRING' }, N = { type: 'NUMBER' };
-      const schema = { type: 'OBJECT', properties: { races: { type: 'ARRAY', items: { type: 'OBJECT', properties: { race: S, deadline: S, inWin: N, hit: N, note: S }, required: ['race'] } } }, required: ['races'] };
+      const schema = { type: 'OBJECT', properties: { race: S, deadline: S, inWin: N, hit: N, note: S }, required: ['race'] };
       const extra = [venueDataText(v), newMotorBlock(v)].filter(Boolean).join('\n');
-      const one = (rs) => geminiJson(`ボートレースの「当たりやすいレース」を探します。次のURLは公式サイトの${v}・今日（${hd.slice(0, 4)}/${hd.slice(4, 6)}/${hd.slice(6)}）の出走表のページです。
-${rs.map(r => `・${r}R：${url(r)}`).join('\n')}
-それぞれのページを開いて、レースごとに次をJSONで書いてください。
-・race：レース番号（例 "3R"）
-・deadline：締切予定時刻（例 "14:32"、24時間表記。ページ上部の時刻の表にある）
+      const prompt = (r) => `ボートレースの「当たりやすいレース」を探します。次のURLは公式サイトの${v}・今日（${hd.slice(0, 4)}/${hd.slice(4, 6)}/${hd.slice(6)}）の${r}Rの出走表のページです。
+${url(r)}
+このページを開いて、次をJSONで書いてください。
+・race："${r}R"
+・deadline：${r}Rの締切予定時刻（例 "14:32"、24時間表記。ページ上部の時刻の表にある）
 ・inWin：1号艇が1着になる見込み（%の数字）。全国平均は約55%。級別・全国勝率と当地勝率・平均ST・F持ち・モーター2連対率を、内側の2・3号艇と外の4号艇との比べ方で見る
 ・hit：一番まとまる本線6点（ふつうは1号艇1着から2・3着を組んだ6点。1号艇が弱ければ別の形でもよい）を買ったときに当たる見込み（%の数字）。これまでの記録では、本線6点前後の的中はおよそ3〜4割。1号艇が強くても2・3着が混戦なら低くする
 ・note：理由を40字以内（例「1号艇A1で勝率差大。2・3着は2・3号艇が有力」）
-・見込みは控えめに。出走表だけの見立てで、展示・オッズはまだ無い。
-・ページを読めなかったレース、まだ出走表が出ていないレースは inWin・hit を書かずに race だけ書く。数字を推測で埋めない。
-${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`, [], schema, { urls: true });
-      let fails = 0;
+・見込みは控えめに。出走表だけの見立てで、展示・オッズはまだ無い。考えすぎず手短に。
+・ページを読めなかった、またはまだ出走表が出ていないときは inWin・hit を書かずに race だけ書く。数字を推測で埋めない。
+${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`;
+      const o0 = loadPick();
+      let prevRaces = (o0[key] && o0[key].races) || [];
+      if (prevRaces.length && prevRaces.every(x => x.hit != null)) prevRaces = [];   // 全部読めていれば「読み直す」＝最初から
+      const races = Array.from({ length: 12 }, (_, i) => prevRaces.find(x => x.r === i + 1 && x.hit != null) ? { ...prevRaces.find(x => x.r === i + 1) } : { r: i + 1, deadline: '', inWin: null, hit: null, note: '' });
+      const run = pickRun = { cancel: false, ctrls: new Set(), t0: Date.now(), done: 0, ok: 0, fails: 0, okPages: 0 };
+      const save = () => { const o = loadPick(); o[key] = { at: Date.now(), races, okPages: run.okPages, fails: run.fails }; savePick(o); };
+      const status = () => {
+        if (pickRun !== run) return;
+        const sec = Math.round((Date.now() - run.t0) / 1000);
+        btn.textContent = '✖ 止める';
+        const st = document.getElementById('pickStatus');
+        const msg = `${escapeHtml(v)}の出走表を1Rずつ読んでいます… ${run.done}/12（読めた${run.ok}${run.fails ? `・読めなかった${run.fails}` : ''}）${sec}秒`;
+        if (st) st.innerHTML = msg;
+      };
+      const tick = setInterval(status, 1000);
+      btn.classList.replace('bg-emerald-600', 'bg-rose-600'); sel.disabled = true;
+      const reRender = () => { renderPick(); const b = document.getElementById('pickBody'); if (b && !document.getElementById('pickStatus')) b.insertAdjacentHTML('afterbegin', '<p id="pickStatus" class="text-emerald-300 font-bold"></p>'); status(); };
+      reRender();
+      const one = async (r) => {
+        const c = new AbortController(); run.ctrls.add(c);
+        const to = setTimeout(() => c.abort(), PICK_TIMEOUT);
+        try {
+          const d = await geminiJson(prompt(r), [], schema, { urls: true, signal: c.signal });
+          run.okPages += (d._webRaw || []).filter(x => /SUCCESS/i.test(x.st)).length;
+          const pct = (n) => { const f = Number(n); if (!isFinite(f) || f <= 0) return null; return Math.round(f <= 1 ? f * 100 : Math.min(f, 99)); };
+          const dl = (String(d.deadline || '').match(/(\d{1,2}):(\d{2})/) || []);
+          races[r - 1] = { r, deadline: dl[0] ? `${dl[1].padStart(2, '0')}:${dl[2]}` : '', inWin: pct(d.inWin), hit: pct(d.hit), note: String(d.note || '').slice(0, 60) };
+          if (races[r - 1].hit != null) run.ok++; else run.fails++;
+        } catch (e) {
+          run.fails++;
+        } finally {
+          clearTimeout(to); run.ctrls.delete(c); run.done++;
+          // 最初の3つが全部読めなければ、公式サイトを読めない状態とみて打ち切る（待たせすぎないため）
+          if (!run.cancel && run.fails >= 3 && run.ok === run.ok0) { run.giveUp = true; cancelPick(); }
+          if (!run.cancel) { save(); reRender(); }
+        }
+      };
+      const todo = races.filter(x => x.hit == null).map(x => x.r);
+      run.done = 12 - todo.length; run.ok = run.done; run.ok0 = run.ok;
       try {
-        const res = await Promise.all([[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]].map(rs => one(rs).catch(e => { fails++; return null; })));
-        const races = []; let okPages = 0;
-        res.forEach(d => {
-          if (!d) return;
-          okPages += (d._webRaw || []).filter(x => /SUCCESS/i.test(x.st)).length;
-          (d.races || []).forEach(x => {
-            const r = raceNo(x.race);
-            if (!r || r > 12 || races.some(y => y.r === r)) return;
-            const pct = (n) => { const f = Number(n); if (!isFinite(f) || f <= 0) return null; return Math.round(f <= 1 ? f * 100 : Math.min(f, 99)); };
-            const dl = (String(x.deadline || '').match(/(\d{1,2}):(\d{2})/) || []);
-            races.push({ r, deadline: dl[0] ? `${dl[1].padStart(2, '0')}:${dl[2]}` : '', inWin: pct(x.inWin), hit: pct(x.hit), note: String(x.note || '').slice(0, 60) });
-          });
-        });
-        for (let r = 1; r <= 12; r++) if (!races.some(y => y.r === r)) races.push({ r, deadline: '', inWin: null, hit: null, note: '' });
-        races.sort((a, b) => a.r - b.r);
-        if (!races.some(x => x.hit != null)) { showToast('出走表を読めませんでした（開催していない日か、読み取りに失敗）', 'warn'); renderPick(); return; }
-        const o = loadPick(); o[`${hd}|${v}`] = { at: Date.now(), races, okPages, fails }; savePick(o);
-        renderPick();
-      } catch (e) {
-        showToast('読み取りに失敗しました：' + (e && e.message ? e.message : e), 'error');
-        renderPick();
-      } finally { btn.disabled = false; if (btn.textContent === '読み取り中…') btn.textContent = old; renderPick(); }
+        let i = 0;
+        await Promise.all(Array.from({ length: Math.min(PICK_PAR, todo.length) }, async () => {
+          while (i < todo.length && !run.cancel) await one(todo[i++]);
+        }));
+      } finally {
+        clearInterval(tick);
+        pickRun = null;
+        btn.classList.replace('bg-rose-600', 'bg-emerald-600'); sel.disabled = false;
+        save(); renderPick();
+        const sec = Math.round((Date.now() - run.t0) / 1000);
+        if (run.giveUp) showToast('最初の3レースを続けて読めなかったので止めました。開催日か、APIキー・モデルを確かめてください', 'warn');
+        else if (run.cancel) showToast(`止めました（読めた分は残っています。もう一度「読む」で残りだけ読みます）`, 'info');
+        else if (!races.some(x => x.hit != null)) showToast('出走表を読めませんでした（開催していない日か、公式サイトを読めなかった）', 'warn');
+        else showToast(`${v}：${races.filter(x => x.hit != null).length}/12R読めました（${sec}秒）`, 'success');
+      }
     }
     function pickStart(r) {
       if (appState.busy) { showToast('分析中は切り替えられません', 'warn'); return; }
@@ -2897,9 +2931,9 @@ ${fill(pr.p3)}`;
       apiAbort.abort();
     }
     function abortError() { const e = new Error('キャンセルしました'); e.name = 'AbortError'; return e; }
-    function waitMs(ms) {
+    function waitMs(ms, sigIn) {
       return new Promise((resolve, reject) => {
-        const sig = apiAbort && apiAbort.signal;
+        const sig = sigIn || (apiAbort && apiAbort.signal);
         if (sig && sig.aborted) return reject(abortError());
         const t = setTimeout(resolve, ms);
         if (sig) sig.addEventListener('abort', () => { clearTimeout(t); reject(abortError()); }, { once: true });
@@ -2955,7 +2989,8 @@ ${fill(pr.p3)}`;
           data = await fetchWithRetry(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
+            body: JSON.stringify(payload),
+            ...(gopt && gopt.signal ? { signal: gopt.signal } : {})
           });
           if (!useUrls) { try { localStorage.setItem('br_ok_variant', v.name); } catch (e) {} }
           formatTries = vi + 1;
@@ -3043,14 +3078,15 @@ ${fill(pr.p3)}`;
       let last = { status: 0, msg: '' };
       for (let i = 0; i < maxRetries; i++) {
         let res;
-        const sig = apiAbort && apiAbort.signal;
+        // 呼び出しごとの止め方（options.signal、当たりやすいレース探しなど）があればそれを使う
+        const sig = options.signal || (apiAbort && apiAbort.signal);
         if (sig && sig.aborted) throw abortError();
         try {
           res = await fetch(url, sig ? { ...options, signal: sig } : options);
         } catch (e) {
           if (sig && sig.aborted) throw abortError();
           last = { status: 0, msg: '通信に失敗しました（電波状況を確認してください）' };
-          await waitMs(delay); delay *= 2;
+          await waitMs(delay, sig); delay *= 2;
           continue;
         }
         if (res.ok) return { ok: true, data: await res.json() };
@@ -3058,7 +3094,7 @@ ${fill(pr.p3)}`;
         last = { status: res.status, msg: body?.error?.message || `HTTP ${res.status}` };
         const isQuota = res.status === 429 && /quota|limit: ?0|per day|PerDay|exceeded/i.test(last.msg);
         if ((res.status === 429 || res.status >= 500) && !isQuota && i < maxRetries - 1) {
-          await waitMs(delay); delay *= 2;
+          await waitMs(delay, sig); delay *= 2;
           continue;
         }
         break;
@@ -5761,7 +5797,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.25-1';
+    const APP_VERSION = '2026.12.25-2';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
