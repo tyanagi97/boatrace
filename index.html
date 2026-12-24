@@ -152,6 +152,7 @@
         class="flex-1 min-w-0 rounded-xl bg-navy-950 border border-slate-700 text-white text-base sm:text-sm px-2.5 py-2 focus:outline-none focus:border-sky-400"></select>
       <button onclick="newRace()" class="shrink-0 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-95 text-white text-xs font-extrabold">＋新規</button>
     </div>
+    <button onclick="openPickModal()" class="w-full -mt-2 py-2.5 rounded-2xl bg-emerald-800/70 hover:bg-emerald-700 border border-emerald-500/40 active:scale-[0.99] text-emerald-100 text-xs font-extrabold">⭐ 当たりやすいレースを探す（公式サイトの出走表から）</button>
 
     <!-- フェーズ切り替えタブ -->
     <nav class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-navy-900 border border-slate-800 shadow-inner">
@@ -562,6 +563,27 @@
           class="w-full rounded-xl bg-navy-900 border border-slate-700 text-xs text-white px-3 py-2 focus:outline-none focus:border-sky-400">
       </div>
       <div id="refModalBody" class="p-4 overflow-y-auto space-y-4 text-xs leading-relaxed"></div>
+    </div>
+  </div>
+
+  <!-- おすすめレース（当たりやすいレース）を探す -->
+  <div id="pickModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="glass-card w-full max-w-lg max-h-[90vh] rounded-2xl flex flex-col border border-emerald-500/30 shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-700 shrink-0">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-emerald-300">⭐ 当たりやすいレースを探す（試し）</h3>
+          <p class="text-[10px] text-slate-400">場を選ぶと、AIが今日の12R分の出走表を公式サイトから読んで並べます</p>
+        </div>
+        <button onclick="closeModal('pickModal')" class="text-slate-400 hover:text-white p-1.5 text-lg">✕</button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-3 text-xs">
+        <div class="flex gap-2">
+          <select id="pickVenue" class="flex-1 min-w-0 rounded-xl bg-navy-950 border border-slate-700 text-white text-base sm:text-sm px-2.5 py-2"></select>
+          <button id="pickBtn" onclick="runPick()" class="shrink-0 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-extrabold">📖 読む</button>
+        </div>
+        <div id="pickBody" class="space-y-2"></div>
+        <p class="text-[10px] text-slate-500 leading-relaxed">・「当たりやすい」＝1号艇が強く、本線6点ほどで取れそうなレース。AIの見立てで、まだ答え合わせの記録はありません。<br>・当たりやすいレースは配当も安くなりがちです。フェーズ2でオッズを見て「見送る」になることもあります（これまでの記録では、AIの見込みがオッズとほぼ同じ人気どおりのレースは、100円ずつの回収率が45%でした）。<br>・公式サイトを1回に12ページ読みます。読んだ結果は今日のうちは端末に残るので、同じ場をもう一度開いても読み直しません。</p>
+      </div>
     </div>
   </div>
 
@@ -1159,6 +1181,124 @@ ${url}
       if (!w) return '';
       const ok = (w.pages || []).map(p => `${p.k}${p.ok ? '○' : '×'}`).join('・');
       return `🌐 公式サイト：${ok || '読み取り状況不明'}${w.err ? `（${w.err}）` : ''}`;
+    }
+    // ---- 当たりやすいレースを探す（2026.12.25-1、試し） ----
+    // 場を1つ選ぶと、今日の1〜12Rの出走表（公式サイト）をAIが読み、1号艇1着の見込みと本線6点で当たる見込みを出す。
+    // 公式サイトへの負担を考えて、ユーザーが押したときだけ・1場ずつ・結果は端末に残して読み直さない
+    function loadPick() { try { return JSON.parse(localStorage.getItem('br_pick') || '{}') || {}; } catch (e) { return {}; } }
+    function savePick(o) {
+      const lim = Date.now() - 2 * 24 * 3600e3;
+      Object.keys(o).forEach(k => { if (!o[k] || (o[k].at || 0) < lim) delete o[k]; });
+      try { localStorage.setItem('br_pick', JSON.stringify(o)); } catch (e) {}
+    }
+    function jstHm() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16); }
+    function openPickModal() {
+      const sel = document.getElementById('pickVenue');
+      if (!sel.options.length) sel.innerHTML = VENUES.map(v => `<option value="${v}">${v}</option>`).join('');
+      let v = document.getElementById('stadiumSelect').value;
+      if (!v) { try { v = localStorage.getItem('br_pick_venue') || ''; } catch (e) {} }
+      if (v && VENUES.includes(v)) sel.value = v;
+      sel.onchange = () => { try { localStorage.setItem('br_pick_venue', sel.value); } catch (e) {} renderPick(); };
+      renderPick();
+      openModal('pickModal');
+    }
+    function renderPick() {
+      const v = document.getElementById('pickVenue').value;
+      const box = document.getElementById('pickBody');
+      const d = loadPick()[`${jstYmd()}|${v}`];
+      const btn = document.getElementById('pickBtn');
+      if (btn && !btn.disabled) btn.textContent = d ? '🔄 読み直す' : '📖 読む';
+      if (!d) { box.innerHTML = `<p class="text-slate-400">「読む」を押すと、${escapeHtml(v)}の今日の出走表を読みます（30秒〜1分ほど）。開催していない日は読めません。</p>`; return; }
+      const now = jstHm();
+      const list = d.races.slice().map(x => ({ ...x, past: !!(x.deadline && x.deadline < now) }));
+      const live = list.filter(x => !x.past && x.hit != null).sort((a, b) => b.hit - a.hit || b.inWin - a.inWin);
+      const top = new Set(live.slice(0, 3).map(x => x.r));
+      const order = [...live, ...list.filter(x => !x.past && x.hit == null), ...list.filter(x => x.past).sort((a, b) => a.r - b.r)];
+      const t = new Date(d.at);
+      box.innerHTML = `
+        <div class="text-[11px] text-slate-400">${escapeHtml(v)}・${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}に読んだ見立て｜出走表 ${d.okPages ?? '?'}/12ページ読めた${d.fails ? `｜読めなかった呼び出し${d.fails}回` : ''}</div>
+        ${order.map(x => {
+          const mark = x.past ? '⏱' : top.has(x.r) ? '⭐' : '';
+          const cls = x.past ? 'opacity-40' : top.has(x.r) ? 'border-emerald-400/70 bg-emerald-950/40' : 'border-slate-700 bg-navy-950/70';
+          return `<button onclick="pickStart(${x.r})" class="w-full text-left rounded-xl border ${cls} p-2.5 active:scale-[0.99]">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-extrabold text-white text-sm">${mark} ${x.r}R <span class="text-[11px] font-normal text-slate-400">${x.deadline ? `締切 ${escapeHtml(x.deadline)}${x.past ? '（締切済）' : ''}` : ''}</span></span>
+              <span class="shrink-0 text-[11px] text-slate-300">${x.hit != null ? `本線6点で <b class="text-emerald-300 text-sm">${x.hit}%</b>` : '<span class="text-slate-500">読めず</span>'}${x.inWin != null ? `｜1号艇1着 ${x.inWin}%` : ''}</span>
+            </div>
+            ${x.note ? `<div class="mt-1 text-[11px] text-slate-300 leading-snug">${escapeHtml(x.note)}</div>` : ''}
+          </button>`;
+        }).join('')}
+        <p class="text-[10px] text-slate-500">レースを押すと、そのレースを「公式サイトから読む」をオンにして開きます（フェーズ1の分析ボタンを押してください）。⭐は締切前で上位3つ。</p>`;
+    }
+    async function runPick() {
+      if (!appState.apiKey) { showToast('先にGemini APIキーを設定してください', 'warn'); openModal('settingsModal'); return; }
+      const v = document.getElementById('pickVenue').value;
+      const jcd = VENUES.indexOf(v) + 1;
+      if (jcd < 1) return;
+      const btn = document.getElementById('pickBtn');
+      const old = btn.textContent;
+      btn.disabled = true; btn.textContent = '読み取り中…';
+      document.getElementById('pickBody').innerHTML = `<p class="text-emerald-300">${escapeHtml(v)}の出走表を読んでいます（30秒〜1分ほど）…</p>`;
+      const hd = jstYmd();
+      const url = (r) => `https://www.boatrace.jp/owpc/pc/race/racelist?rno=${r}&jcd=${String(jcd).padStart(2, '0')}&hd=${hd}`;
+      const S = { type: 'STRING' }, N = { type: 'NUMBER' };
+      const schema = { type: 'OBJECT', properties: { races: { type: 'ARRAY', items: { type: 'OBJECT', properties: { race: S, deadline: S, inWin: N, hit: N, note: S }, required: ['race'] } } }, required: ['races'] };
+      const extra = [venueDataText(v), newMotorBlock(v)].filter(Boolean).join('\n');
+      const one = (rs) => geminiJson(`ボートレースの「当たりやすいレース」を探します。次のURLは公式サイトの${v}・今日（${hd.slice(0, 4)}/${hd.slice(4, 6)}/${hd.slice(6)}）の出走表のページです。
+${rs.map(r => `・${r}R：${url(r)}`).join('\n')}
+それぞれのページを開いて、レースごとに次をJSONで書いてください。
+・race：レース番号（例 "3R"）
+・deadline：締切予定時刻（例 "14:32"、24時間表記。ページ上部の時刻の表にある）
+・inWin：1号艇が1着になる見込み（%の数字）。全国平均は約55%。級別・全国勝率と当地勝率・平均ST・F持ち・モーター2連対率を、内側の2・3号艇と外の4号艇との比べ方で見る
+・hit：一番まとまる本線6点（ふつうは1号艇1着から2・3着を組んだ6点。1号艇が弱ければ別の形でもよい）を買ったときに当たる見込み（%の数字）。これまでの記録では、本線6点前後の的中はおよそ3〜4割。1号艇が強くても2・3着が混戦なら低くする
+・note：理由を40字以内（例「1号艇A1で勝率差大。2・3着は2・3号艇が有力」）
+・見込みは控えめに。出走表だけの見立てで、展示・オッズはまだ無い。
+・ページを読めなかったレース、まだ出走表が出ていないレースは inWin・hit を書かずに race だけ書く。数字を推測で埋めない。
+${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`, [], schema, { urls: true });
+      let fails = 0;
+      try {
+        const res = await Promise.all([[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12]].map(rs => one(rs).catch(e => { fails++; return null; })));
+        const races = []; let okPages = 0;
+        res.forEach(d => {
+          if (!d) return;
+          okPages += (d._webRaw || []).filter(x => /SUCCESS/i.test(x.st)).length;
+          (d.races || []).forEach(x => {
+            const r = raceNo(x.race);
+            if (!r || r > 12 || races.some(y => y.r === r)) return;
+            const pct = (n) => { const f = Number(n); if (!isFinite(f) || f <= 0) return null; return Math.round(f <= 1 ? f * 100 : Math.min(f, 99)); };
+            const dl = (String(x.deadline || '').match(/(\d{1,2}):(\d{2})/) || []);
+            races.push({ r, deadline: dl[0] ? `${dl[1].padStart(2, '0')}:${dl[2]}` : '', inWin: pct(x.inWin), hit: pct(x.hit), note: String(x.note || '').slice(0, 60) });
+          });
+        });
+        for (let r = 1; r <= 12; r++) if (!races.some(y => y.r === r)) races.push({ r, deadline: '', inWin: null, hit: null, note: '' });
+        races.sort((a, b) => a.r - b.r);
+        if (!races.some(x => x.hit != null)) { showToast('出走表を読めませんでした（開催していない日か、読み取りに失敗）', 'warn'); renderPick(); return; }
+        const o = loadPick(); o[`${hd}|${v}`] = { at: Date.now(), races, okPages, fails }; savePick(o);
+        renderPick();
+      } catch (e) {
+        showToast('読み取りに失敗しました：' + (e && e.message ? e.message : e), 'error');
+        renderPick();
+      } finally { btn.disabled = false; if (btn.textContent === '読み取り中…') btn.textContent = old; renderPick(); }
+    }
+    function pickStart(r) {
+      if (appState.busy) { showToast('分析中は切り替えられません', 'warn'); return; }
+      const v = document.getElementById('pickVenue').value;
+      const d = loadPick()[`${jstYmd()}|${v}`];
+      const x = d && d.races.find(y => y.r === r);
+      const today = localDate();
+      const same = Object.values(appState.races).find(y => y.stadium === v && y.raceNum === `${r}R` && !y.done && localDate(new Date(y.createdAt || 0)) === today);
+      closeModal('pickModal');
+      if (same) { if (same.id !== appState.currentRaceId) { saveCurrentRace(); loadRace(same.id); } showToast(`${v}${r}Rは作成済みです。そのレースを開きました`, 'info'); return; }
+      const cur = appState.races[appState.currentRaceId];
+      const blank = cur && !cur.stadium && !cur.raceNum && !(cur.reports && (cur.reports[1] || cur.reports[2])) && !(appState.images[1] || []).length;
+      if (!blank) newRace();
+      document.getElementById('stadiumSelect').value = v;
+      document.getElementById('raceNumSelect').value = `${r}R`;
+      document.getElementById('raceWebCheck').checked = true;
+      saveCurrentRace();
+      if (x) { appState.races[appState.currentRaceId].pick = { hit: x.hit, inWin: x.inWin, at: d.at }; persistRaces(); }
+      renderTodayBox && renderTodayBox();
+      showToast(`${v}${r}Rを開きました。「公式サイトから読む」がオンです。フェーズ1の分析ボタンを押してください`, 'success');
     }
     function onRaceOptChange() {
       updateMaxPointsLabels();
@@ -3110,6 +3250,8 @@ ${fill(pr.p3)}`;
           noBuyReason: appState.noBuy ? (appState.noBuyReason || 'late') : '',
           anaOnly: !!(p2 && p2.anaOnly),
           anaAuto: !!(p2 && p2.anaAuto),
+          // 「当たりやすいレースを探す」から始めたレースなら、そのときのAIの見立て（2026.12.25-1〜）
+          pick: ((appState.races[appState.currentRaceId] || {}).pick) || null,
           // AIが出した的中率・オッズ（答え合わせ用）
           aiVerdict: p2 ? (p2.aiVerdict ?? '') : '',
           action: p2 ? ((actionOf(p2) || {}).key || (p2.anaOnly ? 'anaOnly' : '')) : '',
@@ -5512,7 +5654,8 @@ ${question}`;
         simBets: appState.simBets,
         simStakes: appState.simStakes,
         noBuy: !!appState.noBuy,
-        noBuyReason: appState.noBuyReason || ''
+        noBuyReason: appState.noBuyReason || '',
+        pick: prev.pick || null
       };
       appState.raceImages[id] = appState.images;
       persistRaces();
@@ -5618,7 +5761,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.24-4';
+    const APP_VERSION = '2026.12.25-1';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
