@@ -1273,7 +1273,7 @@ ${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`;
         const sec = Math.round((Date.now() - run.t0) / 1000);
         btn.textContent = '✖ 止める';
         const st = document.getElementById('pickStatus');
-        const msg = `${escapeHtml(v)}の出走表を1Rずつ読んでいます… ${run.done}/12（読めた${run.ok}${run.fails ? `・読めなかった${run.fails}` : ''}）${sec}秒`;
+        const msg = `${escapeHtml(v)}の出走表を1Rずつ読んでいます… ${run.done}/12（読めた${run.ok}${run.fails ? `・読めなかった${run.fails}` : ''}）${run.retry ? '・読めなかった分を読み直し中' : ''} ${sec}秒`;
         if (st) st.innerHTML = msg;
       };
       const tick = setInterval(status, 1000);
@@ -1288,7 +1288,9 @@ ${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`;
           run.okPages += (d._webRaw || []).filter(x => /SUCCESS/i.test(x.st)).length;
           const pct = (n) => { const m = String(n ?? '').replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).match(/\d+(\.\d+)?/); const f = m ? parseFloat(m[0]) : NaN; if (!isFinite(f) || f <= 0) return null; return Math.round(f <= 1 ? f * 100 : Math.min(f, 99)); };
           const dl = (String(d.deadline || '').match(/(\d{1,2}):(\d{2})/) || []);
-          races[r - 1] = { r, deadline: dl[0] ? `${dl[1].padStart(2, '0')}:${dl[2]}` : '', inWin: pct(d.inWin), hit: pct(d.hit ?? d.hitPct ?? d.hit6), note: String(d.note || '').slice(0, 60) };
+          const nx = { r, deadline: dl[0] ? `${dl[1].padStart(2, '0')}:${dl[2]}` : '', inWin: pct(d.inWin), hit: pct(d.hit ?? d.hitPct ?? d.hit6), note: String(d.note || '').slice(0, 60) };
+          // 読み直しで前より悪くなった（何も取れなかった）ときは前の分を残す
+          if (got(nx) || !got(races[r - 1])) races[r - 1] = nx;
           // ページが読めた（1号艇の見込みか締切が出た）なら「読めた」。6点の見込みだけ抜けたときは、1号艇の見込みで並べる
           const x = races[r - 1];
           if (x.hit != null || x.inWin != null) run.ok++; else run.fails++;
@@ -1308,6 +1310,16 @@ ${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`;
         await Promise.all(Array.from({ length: Math.min(PICK_PAR, todo.length) }, async () => {
           while (i < todo.length && !run.cancel) await one(todo[i++]);
         }));
+        // 読めなかったR・6点の見込みが抜けたRは、押し直さなくていいように1回だけ自動で読み直す（2026.12.25-5）
+        const again = run.cancel ? [] : todo.filter(r => races[r - 1].hit == null);
+        if (again.length) {
+          run.retry = true;
+          again.forEach(r => { run.done--; if (got(races[r - 1])) run.ok--; else run.fails--; });
+          let j = 0;
+          await Promise.all(Array.from({ length: Math.min(PICK_PAR, again.length) }, async () => {
+            while (j < again.length && !run.cancel) await one(again[j++]);
+          }));
+        }
       } finally {
         clearInterval(tick);
         pickRun = null;
@@ -5803,7 +5815,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.25-4';
+    const APP_VERSION = '2026.12.25-5';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
