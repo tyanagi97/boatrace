@@ -581,6 +581,7 @@
           <select id="pickVenue" class="flex-1 min-w-0 rounded-xl bg-navy-950 border border-slate-700 text-white text-base sm:text-sm px-2.5 py-2"></select>
           <button id="pickBtn" onclick="runPick()" class="shrink-0 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-extrabold">📖 読む</button>
         </div>
+        <div id="pickTabs" class="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1"></div>
         <div id="pickBody" class="space-y-2"></div>
         <p class="text-[10px] text-slate-500 leading-relaxed">・1Rずつ読むので、全部で1〜3分ほどかかります。読めた分から並び、途中で「止める」を押しても読めた分は残ります。<br>・「当たりやすい」＝1号艇が強く、本線6点ほどで取れそうなレース。AIの見立てで、まだ答え合わせの記録はありません。<br>・当たりやすいレースは配当も安くなりがちです。フェーズ2でオッズを見て「見送る」になることもあります（これまでの記録では、AIの見込みがオッズとほぼ同じ人気どおりのレースは、100円ずつの回収率が45%でした）。<br>・公式サイトを1場で12ページ読みます。読んだ結果は今日のうちは端末に残るので、同じ場をもう一度開いても読み直しません。</p>
       </div>
@@ -1205,7 +1206,30 @@ ${url}
       renderPick();
       openModal('pickModal');
     }
+    // 今日読んだ場をタブで出し、場の選択肢にも印を付ける（2026.12.25-8）
+    function pickSwitch(v) {
+      if (pickRun) { showToast('読み終わってから切り替えてください', 'warn'); return; }
+      const sel = document.getElementById('pickVenue'); sel.value = v;
+      try { localStorage.setItem('br_pick_venue', v); } catch (e) {}
+      renderPick();
+    }
+    function renderPickTabs() {
+      const cur = document.getElementById('pickVenue').value;
+      const o = loadPick(), hd = jstYmd(), now = jstHm();
+      const done = VENUES.filter(v => o[`${hd}|${v}`]);
+      const sel = document.getElementById('pickVenue');
+      [...sel.options].forEach(op => { op.textContent = done.includes(op.value) ? `✅ ${op.value}（読んだ）` : op.value; });
+      const tabs = document.getElementById('pickTabs');
+      if (!done.length) { tabs.innerHTML = '<span class="text-[11px] text-slate-500 px-1">今日読んだ場：まだありません</span>'; return; }
+      tabs.innerHTML = `<span class="shrink-0 self-center text-[11px] text-slate-400 pr-0.5">今日読んだ場</span>` + done.map(v => {
+        const rs = o[`${hd}|${v}`].races || [];
+        const top = rs.filter(x => x.hit != null && !(x.deadline && x.deadline < now)).sort((a, b) => b.hit - a.hit)[0];
+        const on = v === cur;
+        return `<button onclick="pickSwitch('${v}')" class="shrink-0 px-2.5 py-1.5 rounded-lg border text-xs font-bold ${on ? 'bg-emerald-600 border-emerald-400 text-white' : 'bg-navy-950 border-emerald-700/60 text-emerald-200'}">✅ ${v}${top ? `<span class="font-normal opacity-80"> ⭐${top.r}R ${top.hit}%</span>` : '<span class="font-normal opacity-60"> 締切済</span>'}</button>`;
+      }).join('');
+    }
     function renderPick() {
+      renderPickTabs();
       const v = document.getElementById('pickVenue').value;
       const box = document.getElementById('pickBody');
       const d = loadPick()[`${jstYmd()}|${v}`];
@@ -5821,7 +5845,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.25-7';
+    const APP_VERSION = '2026.12.25-8';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
