@@ -1187,6 +1187,7 @@ ${us.map(x => `・${x.k}：${x.u}`).join('\n')}
 ・上のページを開いて、画像・貼り付けテキストと同じ入力データとして使う。出走表は選手・級別・勝率・モーター・ボート、直前情報は展示タイム・周回・ST・進入・部品交換・水面気象、オッズは3連単、結果は着順・決まり手・払戻。${hasCourse ? `
 ・「○号艇コース別」は、その選手が1〜6コースに入ったときの全国の成績（コース別の進入率・3連対率・平均スタートタイミング・スタート順）。今回入りそうなコースの数字を見る（枠なりなら枠番と同じコース）。3連対率は2・3着も含む数字で1着率ではない。1着率は棒グラフだけで数字が無いことがあるので、読めなければ使わない。そのコースの進入率が低い（例：5%未満）ときは回数が少ないので軽い参考にとどめる。` : ''}
 ・読めなかったページ・項目は推測で埋めない（データなしとして扱う）。
+・webCheck に、ページごとに「開けたか」と、開けたページの中の数字を1つ書き写す（例「出走表○ 1号艇全国勝率6.52／1号艇コース別○ 1コース3連対率100.0%／2号艇コース別×」）。開けなかったページは×。推測で書かない。
 ・画像・テキストとページで数値が食い違うときは、オッズと直前情報は新しい方（更新時刻が後の方）、それ以外はページを優先する。
 `;
     }
@@ -1229,7 +1230,7 @@ ${url}
       if (cs.length) main.push(`コース別成績${unk ? '？' : `${cs.filter(p => p.ok).length}/${cs.length}`}`);
       const ok = main.join('・');
       const od = d.oddsReread && d.oddsReread.web && d.oddsReread.web.n ? `｜オッズは公式サイトから${d.oddsReread.web.n}通り読めました` : '';
-      return `🌐 公式サイト：${ok || '読み取り状況不明'}${unk ? '（AIから読めたかどうかの返事がありませんでした）' : w.err ? `（${w.err}）` : ''}${od}`;
+      return `🌐 公式サイト：${ok || '読み取り状況不明'}${unk ? (w.check ? '' : '（AIから読めたかどうかの返事がありませんでした）') : w.err ? `（${w.err}）` : ''}${od}${w.check ? `\nAIの申告：${w.check}` : ''}`;
     }
     // ---- 当たりやすいレースを探す（2026.12.25-1、試し） ----
     // 場を1つ選ぶと、今日の1〜12Rの出走表（公式サイト）をAIが読み、1号艇1着の見込みと本線6点で当たる見込みを出す。
@@ -2853,13 +2854,17 @@ ${fill(pr.p3)}`;
           document.getElementById('loadingTitle').textContent = PHASE_CONFIG[phase].loadingTitle;
           webUrlsNow = officialUrls(phase) || webUrls;
         }
-        const parsed = await geminiJson(buildPrompt(phase), imgs, getResponseSchema(phase), webUrlsNow ? { urls: true } : null);
+        // 公式サイトを読むときは、本当に読めたかをAIに確かめさせる欄（webCheck）を足す（読み取り状況が返ってこないことが多いため。2026.12.25-10）
+        const sch = getResponseSchema(phase);
+        if (webUrlsNow && sch && sch.properties) sch.properties.webCheck = { type: 'STRING' };
+        const parsed = await geminiJson(buildPrompt(phase), imgs, sch, webUrlsNow ? { urls: true } : null);
         if (webUrlsNow) {
           const raw = parsed._webRaw || []; delete parsed._webRaw;
           // ページの見分け：パス＋最初の問い合わせ（rno=… や toban=…）が同じものを探す
           const sameP = (a, b) => { const [pa, qa] = a.split('?'); const [pb, qb] = b.split('?'); return pa === pb && (qa || '').split('&')[0] === (qb || '').split('&')[0]; };
           parsed._web = { pages: webUrlsNow.map(x => { const hit = raw.find(r => r.u && sameP(r.u, x.u)); return { k: x.k, g: x.g || '', ok: !!(hit && /SUCCESS/i.test(hit.st)), st: hit ? hit.st : '' }; }), known: raw.length > 0 };
           if (!raw.length) parsed._web.err = 'AIから読み取り状況が返ってきませんでした';
+          if (parsed.webCheck) parsed._web.check = String(parsed.webCheck).slice(0, 300);
         }
         normProbUnits(parsed);
         dropBadCombos(parsed);
@@ -4844,7 +4849,7 @@ ${refLines.join('\n') || '（なし）'}`;
       const wl = webStatusLine(data);
       if (wl) {
         const bad = data._web && data._web.known !== false && data._web.pages && data._web.pages.some(p => !p.ok && p.g !== 'course');
-        document.getElementById('reportContainer').insertAdjacentHTML('afterbegin', `<div class="rounded-lg bg-black/30 px-2.5 py-1.5 text-[11px] ${bad ? 'text-amber-300' : 'text-sky-200'}">${escapeHtml(wl)}${bad ? '<br><span class="text-slate-400">×のページは読めていません。そのデータはスクショで送ってください。</span>' : ''}</div>`);
+        document.getElementById('reportContainer').insertAdjacentHTML('afterbegin', `<div class="rounded-lg bg-black/30 px-2.5 py-1.5 text-[11px] ${bad ? 'text-amber-300' : 'text-sky-200'}">${escapeHtml(wl).replace(/\n/g, '<br>')}${bad ? '<br><span class="text-slate-400">×のページは読めていません。そのデータはスクショで送ってください。</span>' : ''}</div>`);
       }
       const pv = appState.reports[`p${phase}prev`];
       if (phase <= 2 && pv && pv.r && appState.reports[phase] === data) {
@@ -5900,7 +5905,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.25-9';
+    const APP_VERSION = '2026.12.25-10';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
