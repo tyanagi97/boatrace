@@ -1301,13 +1301,38 @@ ${url}
       let v = document.getElementById('stadiumSelect').value;
       if (!v) { try { v = localStorage.getItem('br_pick_venue') || ''; } catch (e) {} }
       if (v && VENUES.includes(v)) sel.value = v;
-      sel.onchange = () => { try { localStorage.setItem('br_pick_venue', sel.value); } catch (e) {} renderPick(); };
+      sel.onchange = () => { pickAllView = false; try { localStorage.setItem('br_pick_venue', sel.value); } catch (e) {} renderPick(); };
       renderPick();
       openModal('pickModal');
     }
     // 今日読んだ場をタブで出し、場の選択肢にも印を付ける（2026.12.25-8）
+    // 今日読んだ場ぜんぶから、締切前のレースを6点の見込み順に並べる「総合ランキング」（2026.12.25-12）
+    let pickAllView = false;
+    function pickShowAll() { if (pickRun) { showToast('読み終わってから切り替えてください', 'warn'); return; } pickAllView = true; renderPick(); }
+    function pickStartFrom(v, r) { document.getElementById('pickVenue').value = v; pickAllView = false; pickStart(r); }
+    function renderPickAll() {
+      const o = loadPick(), hd = jstYmd(), now = jstHm();
+      const box = document.getElementById('pickBody');
+      const all = [];
+      VENUES.forEach(v => { const d = o[`${hd}|${v}`]; if (!d) return; (d.races || []).forEach(x => { if (x.hit != null && !(x.deadline && x.deadline < now)) all.push({ ...x, v }); }); });
+      all.sort((a, b) => b.hit - a.hit || (b.inWin || 0) - (a.inWin || 0) || String(a.deadline).localeCompare(String(b.deadline)));
+      const top = all.slice(0, 15);
+      if (!top.length) { box.innerHTML = '<p class="text-slate-400">締切前で、本線6点の見込みが出ているレースがありません。場を選んで「読む」を押してください。</p>'; return; }
+      const medal = ['🥇', '🥈', '🥉'];
+      box.innerHTML = `
+        <div class="text-[11px] text-slate-400">🏆 総合ランキング｜今日読んだ${new Set(all.map(x => x.v)).size}場・締切前${all.length}レースから、本線6点で当たる見込みの高い順（上位${top.length}）</div>
+        ${top.map((x, i) => `<button onclick="pickStartFrom('${x.v}', ${x.r})" class="w-full text-left rounded-xl border ${i < 3 ? 'border-amber-400/70 bg-amber-950/30' : 'border-slate-700 bg-navy-950/70'} p-2.5 active:scale-[0.99]">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-extrabold text-white text-sm">${medal[i] || `${i + 1}.`} ${escapeHtml(x.v)} ${x.r}R <span class="text-[11px] font-normal text-slate-400">${x.deadline ? `締切 ${escapeHtml(x.deadline)}` : ''}</span></span>
+              <span class="shrink-0 text-[11px] text-slate-300">本線6点で <b class="text-emerald-300 text-sm">${x.hit}%</b>${x.inWin != null ? `｜1号艇1着 ${x.inWin}%` : ''}</span>
+            </div>
+            ${x.note ? `<div class="mt-1 text-[11px] text-slate-300 leading-snug">${escapeHtml(x.note)}</div>` : ''}
+          </button>`).join('')}
+        <p class="text-[10px] text-slate-500">見込みはAIの見立てで、場が違うと比べ方が少しずれることがあります。数ポイントの差は大きな違いではありません。押すとそのレースを開きます。</p>`;
+    }
     function pickSwitch(v) {
       if (pickRun) { showToast('読み終わってから切り替えてください', 'warn'); return; }
+      pickAllView = false;
       const sel = document.getElementById('pickVenue'); sel.value = v;
       try { localStorage.setItem('br_pick_venue', v); } catch (e) {}
       renderPick();
@@ -1320,15 +1345,16 @@ ${url}
       [...sel.options].forEach(op => { op.textContent = done.includes(op.value) ? `✅ ${op.value}（読んだ）` : op.value; });
       const tabs = document.getElementById('pickTabs');
       if (!done.length) { tabs.innerHTML = '<span class="text-[11px] text-slate-500 px-1">今日読んだ場：まだありません</span>'; return; }
-      tabs.innerHTML = `<span class="shrink-0 self-center text-[11px] text-slate-400 pr-0.5">今日読んだ場</span>` + done.map(v => {
+      tabs.innerHTML = `<button onclick="pickShowAll()" class="shrink-0 px-2.5 py-1.5 rounded-lg border text-xs font-bold ${pickAllView ? 'bg-amber-500 border-amber-300 text-black' : 'bg-navy-950 border-amber-600/60 text-amber-200'}">🏆 総合</button><span class="shrink-0 self-center text-[11px] text-slate-400 px-0.5">今日読んだ場</span>` + done.map(v => {
         const rs = o[`${hd}|${v}`].races || [];
         const top = rs.filter(x => x.hit != null && !(x.deadline && x.deadline < now)).sort((a, b) => b.hit - a.hit)[0];
-        const on = v === cur;
+        const on = !pickAllView && v === cur;
         return `<button onclick="pickSwitch('${v}')" class="shrink-0 px-2.5 py-1.5 rounded-lg border text-xs font-bold ${on ? 'bg-emerald-600 border-emerald-400 text-white' : 'bg-navy-950 border-emerald-700/60 text-emerald-200'}">✅ ${v}${top ? `<span class="font-normal opacity-80"> ⭐${top.r}R ${top.hit}%</span>` : '<span class="font-normal opacity-60"> 締切済</span>'}</button>`;
       }).join('');
     }
     function renderPick() {
       renderPickTabs();
+      if (pickAllView && !pickRun) { const btn = document.getElementById('pickBtn'); if (btn) btn.textContent = '📖 選んだ場を読む'; renderPickAll(); return; }
       const v = document.getElementById('pickVenue').value;
       const box = document.getElementById('pickBody');
       const d = loadPick()[`${jstYmd()}|${v}`];
@@ -1364,6 +1390,7 @@ ${url}
     async function runPick() {
       if (pickRun) { cancelPick(); return; }
       if (!appState.apiKey) { showToast('先にGemini APIキーを設定してください', 'warn'); openModal('settingsModal'); return; }
+      pickAllView = false;
       const v = document.getElementById('pickVenue').value;
       const jcd = VENUES.indexOf(v) + 1;
       if (jcd < 1) return;
@@ -5953,7 +5980,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.25-11';
+    const APP_VERSION = '2026.12.25-12';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
