@@ -1150,45 +1150,98 @@
       const t = r && r.tobans;
       return t && t.key === tobansKey(v, rno) && t.list && t.list.length === 6 ? t.list : null;
     }
-    async function ensureTobans() {
+    // ---- 公式サイトのページを1枚ずつ別の呼び出しで書き写し、その文字を予想に渡す（2026.12.25-11） ----
+    // 予想の呼び出しにURLを渡すだけでは、AIがページを開かないことがあった（三国4R：AIの申告で全部×）。
+    // 1ページずつの呼び出し（当たりやすいレース探し・登録番号の読み取り）は読めていたので、同じ形にする
+    let webDataNow = null;   // {phase, items:[{k,g,ok,text}]}。buildPrompt → officialBlock で使う
+    const WEB_PAGE_TIMEOUT = 60000;
+    const WEB_WHAT = {
+      '出走表': '6艇それぞれの枠番・登録番号・選手名・級別・支部・年齢・F/L数・平均ST・全国勝率・全国2連率・当地勝率・当地2連率・モーター番号と2連率・ボート番号と2連率を、1艇1行で書き写す。上部にある締切予定時刻も1行で',
+      '直前情報': '6艇それぞれの展示タイム・チルト・周回展示などのタイム（あれば）・部品交換・プロペラを1艇1行で、スタート展示の進入コースとSTを1行で、天候・風向・風速・波高・気温・水温を1行で書き写す',
+      '結果': '着順（着・枠・選手名・レースタイム）、決まり手、3連単の組番と払戻金・人気、進入コースとSTを書き写す',
+      'course': '1〜6コースそれぞれの進入率・3連対率・平均スタートタイミング・スタート順を、1コース1行で書き写す（1着率・2着率が数字で書いてあればそれも）'
+    };
+    async function webTranscribe(x, withTobans) {
+      const what = x.g === 'course' ? WEB_WHAT.course : (WEB_WHAT[x.k] || 'ページの表を書き写す');
+      const S = { type: 'STRING' }, N = { type: 'NUMBER' };
+      const props = { opened: S, text: S };
+      if (withTobans) props.boats = { type: 'ARRAY', items: { type: 'OBJECT', properties: { waku: N, toban: S, name: S }, required: ['waku', 'toban'] } };
+      const schema = { type: 'OBJECT', properties: props, required: ['opened', 'text'] };
+      const c = new AbortController();
+      const outer = apiAbort && apiAbort.signal;
+      const onAbort = () => c.abort();
+      if (outer) { if (outer.aborted) c.abort(); else outer.addEventListener('abort', onAbort, { once: true }); }
+      const to = setTimeout(() => c.abort(), WEB_PAGE_TIMEOUT);
+      try {
+        const d = await geminiJson(`次のURLはボートレース公式サイトの「${x.k}」のページです。
+${x.u}
+このページを開いて、${what}。数字は書いてあるとおりに。
+・opened：ページを開けて中身が読めたら "yes"、開けなかった・まだ情報が出ていないときは "no"
+・text：書き写した内容（opened が "no" なら ""）。推測で埋めない。${withTobans ? '\n・boats：1〜6号艇の枠番（waku）・登録番号（toban、4桁の数字）・名前' : ''}`, [], schema, { urls: true, signal: c.signal });
+        const ok = /^y/i.test(String(d.opened || '')) && String(d.text || '').trim().length > 20;
+        return { k: x.k, g: x.g || '', ok, text: ok ? String(d.text).slice(0, 2500) : '', boats: d.boats || [] };
+      } catch (e) {
+        if (outer && outer.aborted) throw abortError();
+        return { k: x.k, g: x.g || '', ok: false, text: '' };
+      } finally { clearTimeout(to); if (outer) outer.removeEventListener('abort', onAbort); }
+    }
+    // 出走表とコース別成績は、同じ日・場・Rなら端末に覚えて読み直さない
+    function webCacheGet(k) { const r = appState.races[appState.currentRaceId]; const c = r && r.webCache; return c && c.key === tobansKey(document.getElementById('stadiumSelect').value, parseInt(document.getElementById('raceNumSelect').value, 10)) ? c.items[k] : null; }
+    function webCacheSet(k, item) {
+      const r = appState.races[appState.currentRaceId]; if (!r) return;
+      const key = tobansKey(document.getElementById('stadiumSelect').value, parseInt(document.getElementById('raceNumSelect').value, 10));
+      if (!r.webCache || r.webCache.key !== key) r.webCache = { key, items: {} };
+      r.webCache.items[k] = item; persistRaces();
+    }
+    async function readOfficialPages(phase, setTitle) {
       const v = document.getElementById('stadiumSelect').value;
       const rno = parseInt(document.getElementById('raceNumSelect').value, 10);
-      const jcd = VENUES.indexOf(v) + 1;
-      if (jcd < 1 || !(rno >= 1 && rno <= 12) || tobansFor(v, rno)) return;
-      const url = `https://www.boatrace.jp/owpc/pc/race/racelist?rno=${rno}&jcd=${String(jcd).padStart(2, '0')}&hd=${jstYmd()}`;
-      const S = { type: 'STRING' }, N = { type: 'NUMBER' };
-      const schema = { type: 'OBJECT', properties: { boats: { type: 'ARRAY', items: { type: 'OBJECT', properties: { waku: N, toban: S, name: S }, required: ['waku', 'toban'] } } }, required: ['boats'] };
-      try {
-        const d = await geminiJson(`次のURLはボートレース公式サイトの出走表です。
-${url}
-1〜6号艇の選手の登録番号（4桁の数字）と名前をJSONに書き写してください。waku は枠番（1〜6）。読めなければ boats を空にする。推測で埋めない。`, [], schema, { urls: true });
-        const list = [];
-        (d.boats || []).forEach(x => {
-          const w = Math.round(Number(x.waku)), t = String(x.toban || '').replace(/[^0-9]/g, '');
-          if (w >= 1 && w <= 6 && /^\d{4}$/.test(t) && !list.some(y => y.w === w)) list.push({ w, toban: t, name: String(x.name || '').slice(0, 12) });
-        });
-        if (list.length === 6) {
-          list.sort((a, b) => a.w - b.w);
-          const r = appState.races[appState.currentRaceId];
-          if (r) { r.tobans = { key: tobansKey(v, rno), list }; persistRaces(); }
-        } else showToast('選手の登録番号が読めず、コース別成績は使わずに分析します', 'warn');
-      } catch (e) {
-        if (e && e.name === 'AbortError') throw e;
-        showToast('選手の登録番号が読めず、コース別成績は使わずに分析します', 'warn');
+      const items = [];
+      const listUrl = (officialUrls(phase) || []).find(x => x.k === '出走表');
+      if (listUrl) {
+        let it = webCacheGet('出走表');
+        if (!it) {
+          setTitle('公式サイトの出走表を読んでいます…');
+          it = await webTranscribe(listUrl, !tobansFor(v, rno));
+          if (it.ok) webCacheSet('出走表', { k: it.k, g: '', ok: true, text: it.text });
+          const list = [];
+          (it.boats || []).forEach(x => {
+            const w = Math.round(Number(x.waku)), t = String(x.toban || '').replace(/[^0-9]/g, '');
+            if (w >= 1 && w <= 6 && /^\d{4}$/.test(t) && !list.some(y => y.w === w)) list.push({ w, toban: t, name: String(x.name || '').slice(0, 12) });
+          });
+          if (list.length === 6) { list.sort((a, b) => a.w - b.w); const r = appState.races[appState.currentRaceId]; if (r) { r.tobans = { key: tobansKey(v, rno), list }; persistRaces(); } }
+        }
+        items.push(it);
       }
+      // URLの一覧は登録番号が分かった後に作り直す（フェーズ1はコース別成績が加わる）
+      const rest = (officialUrls(phase) || []).filter(x => x.k !== '出走表' && x.k !== '3連単オッズ');
+      if (rest.length) {
+        setTitle(phase === 1 ? '選手のコース別成績を読んでいます…' : phase === 2 ? '公式サイトの直前情報を読んでいます…' : '公式サイトの結果を読んでいます…');
+        const out = new Array(rest.length); let i = 0;
+        await Promise.all(Array.from({ length: Math.min(3, rest.length) }, async () => {
+          while (i < rest.length) {
+            const j = i++; const x = rest[j];
+            let it = x.g === 'course' ? webCacheGet(x.k) : null;
+            if (!it) { it = await webTranscribe(x, false); if (it.ok && x.g === 'course') webCacheSet(x.k, it); }
+            out[j] = it;
+          }
+        }));
+        items.push(...out);
+      }
+      return { phase, items };
     }
     function officialBlock(phase) {
-      const us = officialUrls(phase);
-      if (!us) return '';
-      const hasCourse = us.some(x => x.g === 'course');
+      const d = webDataNow;
+      if (!d || d.phase !== phase || !d.items.length) return '';
+      const okItems = d.items.filter(x => x.ok);
+      const ng = d.items.filter(x => !x.ok).map(x => x.k);
+      const hasCourse = okItems.some(x => x.g === 'course');
       return `
-【公式サイトのページ（URLを読んで入力データとして使う）】
-${us.map(x => `・${x.k}：${x.u}`).join('\n')}
-・上のページを開いて、画像・貼り付けテキストと同じ入力データとして使う。出走表は選手・級別・勝率・モーター・ボート、直前情報は展示タイム・周回・ST・進入・部品交換・水面気象、オッズは3連単、結果は着順・決まり手・払戻。${hasCourse ? `
-・「○号艇コース別」は、その選手が1〜6コースに入ったときの全国の成績（コース別の進入率・3連対率・平均スタートタイミング・スタート順）。今回入りそうなコースの数字を見る（枠なりなら枠番と同じコース）。3連対率は2・3着も含む数字で1着率ではない。1着率は棒グラフだけで数字が無いことがあるので、読めなければ使わない。そのコースの進入率が低い（例：5%未満）ときは回数が少ないので軽い参考にとどめる。` : ''}
-・読めなかったページ・項目は推測で埋めない（データなしとして扱う）。
-・webCheck に、ページごとに「開けたか」と、開けたページの中の数字を1つ書き写す（例「出走表○ 1号艇全国勝率6.52／1号艇コース別○ 1コース3連対率100.0%／2号艇コース別×」）。開けなかったページは×。推測で書かない。
-・画像・テキストとページで数値が食い違うときは、オッズと直前情報は新しい方（更新時刻が後の方）、それ以外はページを優先する。
+【公式サイトから書き写したデータ（入力データとして使う）】
+${okItems.map(x => `■${x.k}\n${x.text}`).join('\n')}
+${ng.length ? `（読めなかったページ：${ng.join('・')}。その分は推測で埋めず、データなしとして扱う）` : ''}${hasCourse ? `
+・「○号艇コース別」は、その選手が1〜6コースに入ったときの全国の成績。今回入りそうなコースの数字を見る（枠なりなら枠番と同じコース）。3連対率は2・3着も含む数字で1着率ではない。そのコースの進入率が低い（例：5%未満）ときは回数が少ないので軽い参考にとどめる。` : ''}
+・画像・テキストとこのデータで数値が食い違うときは、直前情報は新しい方、それ以外はこのデータを優先する。
 `;
     }
     // 3連単オッズのページを読む（1着が1〜3号艇と4〜6号艇の2回に分けて、同時に読む。途中で止まらないよう1回60通り）
@@ -2847,24 +2900,18 @@ ${fill(pr.p3)}`;
             imgOnly: okA ? Object.keys(a.map).length : (imgs.length ? 0 : null)
           };
         }) : null;
-        let webUrlsNow = webUrls;
-        if (phase === 1 && webUrls && !anaOnly) {
-          document.getElementById('loadingTitle').textContent = '選手の登録番号を読んでいます（コース別成績用）…';
-          await ensureTobans();
-          document.getElementById('loadingTitle').textContent = PHASE_CONFIG[phase].loadingTitle;
-          webUrlsNow = officialUrls(phase) || webUrls;
-        }
-        // 公式サイトを読むときは、本当に読めたかをAIに確かめさせる欄（webCheck）を足す（読み取り状況が返ってこないことが多いため。2026.12.25-10）
-        const sch = getResponseSchema(phase);
-        if (webUrlsNow && sch && sch.properties) sch.properties.webCheck = { type: 'STRING' };
-        const parsed = await geminiJson(buildPrompt(phase), imgs, sch, webUrlsNow ? { urls: true } : null);
-        if (webUrlsNow) {
-          const raw = parsed._webRaw || []; delete parsed._webRaw;
-          // ページの見分け：パス＋最初の問い合わせ（rno=… や toban=…）が同じものを探す
-          const sameP = (a, b) => { const [pa, qa] = a.split('?'); const [pb, qb] = b.split('?'); return pa === pb && (qa || '').split('&')[0] === (qb || '').split('&')[0]; };
-          parsed._web = { pages: webUrlsNow.map(x => { const hit = raw.find(r => r.u && sameP(r.u, x.u)); return { k: x.k, g: x.g || '', ok: !!(hit && /SUCCESS/i.test(hit.st)), st: hit ? hit.st : '' }; }), known: raw.length > 0 };
-          if (!raw.length) parsed._web.err = 'AIから読み取り状況が返ってきませんでした';
-          if (parsed.webCheck) parsed._web.check = String(parsed.webCheck).slice(0, 300);
+        // 公式サイトのページは、先に1枚ずつ書き写してから予想に渡す（2026.12.25-11）
+        webDataNow = null;
+        if (webUrls && !autoFrom) {
+          const tEl = document.getElementById('loadingTitle');
+          webDataNow = await readOfficialPages(phase, t => { tEl.textContent = t; });
+          tEl.textContent = PHASE_CONFIG[phase].loadingTitle;
+          if (!webDataNow.items.some(x => x.ok) && !imgs.length && !appState.memos[phase].trim()) throw new Error('公式サイトのページを読めませんでした。スクショかテキストを入れて、もう一度押してください');
+        } else if (autoFrom && autoFrom._webData) webDataNow = autoFrom._webData;
+        const parsed = await geminiJson(buildPrompt(phase), imgs, getResponseSchema(phase), null);
+        if (webDataNow) {
+          parsed._webData = webDataNow;
+          parsed._web = { pages: webDataNow.items.map(x => ({ k: x.k, g: x.g, ok: x.ok })), known: true };
         }
         normProbUnits(parsed);
         dropBadCombos(parsed);
@@ -5799,7 +5846,8 @@ ${question}`;
         noBuy: !!appState.noBuy,
         noBuyReason: appState.noBuyReason || '',
         pick: prev.pick || null,
-        tobans: prev.tobans || null
+        tobans: prev.tobans || null,
+        webCache: prev.webCache || null
       };
       appState.raceImages[id] = appState.images;
       persistRaces();
@@ -5905,7 +5953,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.25-10';
+    const APP_VERSION = '2026.12.25-11';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
