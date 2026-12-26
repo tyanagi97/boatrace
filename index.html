@@ -1370,6 +1370,7 @@ ${url}
       const t = new Date(d.at);
       box.innerHTML = `
         <div class="text-[11px] text-slate-400">${escapeHtml(v)}・${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}に読んだ見立て｜読めた ${d.races.filter(x => x.hit != null || x.inWin != null).length}/12R${d.fails ? `｜読めなかった${d.fails}回（「残りを読む」でやり直せます）` : ''}</div>
+        ${d.fails && d.why ? `<div class="text-[11px] text-amber-300">理由：${escapeHtml(d.why)}</div>` : ''}
         ${order.map(x => {
           const mark = x.past ? '⏱' : top.has(x.r) ? '⭐' : '';
           const cls = x.past ? 'opacity-40' : top.has(x.r) ? 'border-emerald-400/70 bg-emerald-950/40' : 'border-slate-700 bg-navy-950/70';
@@ -1386,6 +1387,16 @@ ${url}
     // 1Rずつ別々に読む（同時に3つまで・1つ75秒で打ち切り）。読めた分から順に画面に出す（2026.12.25-2）
     let pickRun = null;
     const PICK_TIMEOUT = 75000, PICK_PAR = 3;
+    // 読めなかった理由の説明（2026.12.26-1）
+    function pickWhyText(run) {
+      return ({
+        web: '公式サイトのページをAIが開けませんでした（公式サイト側で自動の読み取りを受け付けていない可能性があります）',
+        empty: 'ページは開けましたが、出走表の数字を取り出せませんでした',
+        noinfo: 'AIから返事はありましたが、ページを開いたかどうかの情報がなく、数字もありませんでした',
+        timeout: '75秒たっても返事がなく打ち切りました（Geminiの混雑か、ページの読み込みが遅い）',
+        api: 'Geminiの呼び出しでエラー：' + (run.errMsg || '')
+      })[run.why] || '不明';
+    }
     function cancelPick() { if (pickRun) { pickRun.cancel = true; pickRun.ctrls.forEach(c => c.abort()); } }
     async function runPick() {
       if (pickRun) { cancelPick(); return; }
@@ -1420,13 +1431,13 @@ ${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`;
       const got = (x) => x && (x.hit != null || x.inWin != null);
       const races = Array.from({ length: 12 }, (_, i) => got(prevRaces.find(x => x.r === i + 1)) ? { ...prevRaces.find(x => x.r === i + 1) } : { r: i + 1, deadline: '', inWin: null, hit: null, note: '' });
       const run = pickRun = { cancel: false, ctrls: new Set(), t0: Date.now(), done: 0, ok: 0, fails: 0, okPages: 0 };
-      const save = () => { const o = loadPick(); o[key] = { at: Date.now(), races, okPages: run.okPages, fails: run.fails }; savePick(o); };
+      const save = () => { const o = loadPick(); o[key] = { at: Date.now(), races, okPages: run.okPages, fails: run.fails, why: run.why ? pickWhyText(run) : '' }; savePick(o); };
       const status = () => {
         if (pickRun !== run) return;
         const sec = Math.round((Date.now() - run.t0) / 1000);
         btn.textContent = '✖ 止める';
         const st = document.getElementById('pickStatus');
-        const msg = `${escapeHtml(v)}の出走表を1Rずつ読んでいます… ${run.done}/12（読めた${run.ok}${run.fails ? `・読めなかった${run.fails}` : ''}）${run.retry ? '・読めなかった分を読み直し中' : ''} ${sec}秒`;
+        const msg = `${escapeHtml(v)}の出走表を1Rずつ読んでいます… ${run.done}/12（読めた${run.ok}${run.fails ? `・読めなかった${run.fails}` : ''}）${run.retry ? '・読めなかった分を読み直し中' : ''} ${sec}秒${run.why ? `<br><span class="text-amber-300 font-normal text-[11px]">直近の失敗：${escapeHtml(pickWhyText(run))}</span>` : ''}`;
         if (st) st.innerHTML = msg;
       };
       const tick = setInterval(status, 1000);
@@ -1446,9 +1457,17 @@ ${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`;
           if (got(nx) || !got(races[r - 1])) races[r - 1] = nx;
           // ページが読めた（1号艇の見込みか締切が出た）なら「読めた」。6点の見込みだけ抜けたときは、1号艇の見込みで並べる
           const x = races[r - 1];
-          if (x.hit != null || x.inWin != null) run.ok++; else run.fails++;
+          if (x.hit != null || x.inWin != null) run.ok++;
+          else {
+            run.fails++;
+            // 読めなかった理由を残す（2026.12.26-1）：AIが公式サイトのページを開けたかどうか
+            const w = d._webRaw || [];
+            run.why = w.length && !w.some(y => /SUCCESS/i.test(y.st)) ? 'web' : (w.length ? 'empty' : 'noinfo');
+          }
         } catch (e) {
           run.fails++;
+          run.why = (e && e.name === 'AbortError') ? (run.cancel ? run.why : 'timeout') : 'api';
+          if (run.why === 'api') run.errMsg = String((e && e.message) || '').slice(0, 120);
         } finally {
           clearTimeout(to); run.ctrls.delete(c); run.done++;
           // 最初の3つが全部読めなければ、公式サイトを読めない状態とみて打ち切る（待たせすぎないため）
@@ -1481,7 +1500,7 @@ ${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`;
         btn.classList.replace('bg-rose-600', 'bg-emerald-600'); sel.disabled = false;
         save(); renderPick();
         const sec = Math.round((Date.now() - run.t0) / 1000);
-        if (run.giveUp) showToast('最初の3レースを続けて読めなかったので止めました。開催日か、APIキー・モデルを確かめてください', 'warn');
+        if (run.giveUp) showToast(`最初の3レースを続けて読めなかったので止めました。理由：${pickWhyText(run)}`, 'warn');
         else if (run.cancel) showToast(`止めました（読めた分は残っています。もう一度「読む」で残りだけ読みます）`, 'info');
         else if (!races.some(got)) showToast('出走表を読めませんでした（開催していない日か、公式サイトを読めなかった）', 'warn');
         else showToast(`${v}：${races.filter(got).length}/12R読めました（${sec}秒）`, 'success');
@@ -5980,7 +5999,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.25-12';
+    const APP_VERSION = '2026.12.26-1';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
