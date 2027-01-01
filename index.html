@@ -2245,10 +2245,19 @@ ${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`;
       if (!d) return;
       const map = parseOddsAll(d.oddsAll);
       d.mkt = marketCalc(map);
+      // 買い目の実オッズは、読み取ったオッズ表の数字に合わせる（AIが予想の中で書いた数字は、別の組番のオッズと取り違えることがあるため。2027.01.01-1）
+      const far = (a, o) => Math.abs(a - o) > Math.max(0.15, o * 0.02);
+      const fixed = [];
       ['bets', 'anaBets', 'extraBets'].forEach(k => (d[k] || []).forEach(b => {
         const c = normCombo(b.combo);
-        if (map[c] && oddsNum(b.actualOdds) == null) b.actualOdds = map[c];
+        const cur = oddsNum(b.actualOdds);
+        if (map[c]) {
+          if (cur == null) b.actualOdds = map[c];
+          else if (far(cur, map[c])) { if (b.aiOdds === undefined) b.aiOdds = cur; b.actualOdds = map[c]; }
+        }
+        if (b.aiOdds !== undefined && oddsNum(b.actualOdds) != null && far(b.aiOdds, oddsNum(b.actualOdds))) fixed.push({ c, ai: b.aiOdds, o: oddsNum(b.actualOdds) });
       }));
+      d.oddsFixed = fixed;
       const ai = inLoseNum(d);
       if (d.mkt && (d.mkt.full || d.mkt.inFull) && ai != null && !d.anaOnly && !appState.anaOnlyReq) {
         const mLose = Math.round(100 - d.mkt.in);
@@ -2411,6 +2420,7 @@ ${extra ? `\n【参考：この場のデータ】\n${extra}` : ''}`;
               ${cmp ? `<p class="text-slate-300">${cmp}</p>` : ''}
               <p class="text-[10px] text-slate-500">${m.full ? `3連単${m.n}通りのオッズから計算` : `読み取れたのは${m.n}通りだけなので、万舟は目安です${inOk ? '' : '（1号艇1着も「以上」の目安）'}。人気順・高配当順の表なら左右両方の列が写ったスクショを全部入れると、120通り読めます`}${m.odd ? '。オッズの読み取りがずれているかもしれません' : ''}</p>
               ${rrLine}
+              ${(data.oddsFixed || []).length ? `<p class="text-[10px] text-amber-300">買い目のオッズをオッズ表の数字に直しました：${data.oddsFixed.map(x => `${escapeHtml(x.c)} ${x.ai}→${x.o}倍`).join('・')}（AIが書いた数字が違っていました）</p>` : ''}
               ${!m.full || m.odd ? reBtn : ''}
             </div>`;
     }
@@ -5999,7 +6009,7 @@ ${question}`;
     // 10. 版の表示と更新チェック（ホーム画面アプリは古い版が残りやすいため）
     //     ※HTMLを直したら APP_VERSION を必ず変える
     // =========================================================================
-    const APP_VERSION = '2026.12.27-1';
+    const APP_VERSION = '2027.01.01-1';
 
     async function checkForUpdate(manual = false) {
       if (location.protocol === 'file:') { if (manual) showToast('ファイルを直接開いているため確認できません', 'warn'); return; }
